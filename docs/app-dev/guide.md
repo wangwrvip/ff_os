@@ -9,6 +9,7 @@
 ```text
 myapp.opkg（tar.gz）
 ├─ manifest.json        # 必需：应用清单
+├─ app-key.json         # 必需：平台方签发的安装授权 key（绑定 manifest.id + manifest.name）
 ├─ icon.svg / icon.png  # manifest.icon 指向的图标
 ├─ ui/                  # 纯静态应用必需：ui/index.html；服务应用可按需提供页面
 ├─ bin/                 # 服务应用必需：服务可执行文件（manifest.service.command[0]）
@@ -58,6 +59,49 @@ myapp.opkg（tar.gz）
   }
 }
 ```
+
+### 2.1 应用安装授权（app-key.json）
+
+启用授权校验的 ffos 在安装应用前校验包根 `app-key.json`：文件由平台方使用**离线保管的
+Ed25519 私钥**签发，绑定应用的 `manifest.id` 与 `manifest.name`（逐字节匹配），不修改
+`manifest.json` 的 `schemaVersion: 1` 字段。
+
+申请与开发流程：
+
+1. 平台方初始化平台密钥对（仅一次），私钥离线保管，公钥写入 ffos 配置：
+
+   ```bash
+   ffos-app keygen --private /root/ffos-platform.key --public /root/ffos-platform.pub
+   # 输出：app_public_key = "BASE64_32_BYTES_PUBLIC_KEY"
+   # 写入 ffos 配置 /etc/ffos/config.toml 的 app_public_key 后重启
+   ```
+
+2. 开发者提交应用 manifest 的 `id` 与 `name` 申请授权；平台方签发并交付 `app-key.json`：
+
+   ```bash
+   # 直接填 manifest.id 与 manifest.name，一条命令生成 app-key.json（无需应用目录/manifest 文件）
+   ffos-app sign --key /root/ffos-platform.key --id <manifest.id> --name "<manifest.name>" --out /root/ffos-platform
+   # --out 传目录：输出 /root/ffos-platform/<manifest.id>/app-key.json，目录不存在自动创建
+   # 同时追加/更新 /root/ffos-platform/app-key-list.json 授权列表
+   # 不传 --out 默认当前目录 app-key.json；--out 以 .json 结尾时按具体文件路径；
+   # 可指定 --list app-key-list.json；也兼容 --manifest manifest.json 模式
+   ```
+
+3. 开发者将 `app-key.json` 放到应用工程根目录，`ffos-app validate` 会校验其格式及
+   `appId/appName` 绑定；`ffos-app pack` 或 `scripts/pack-app.sh` 会将其原样打入 `.opkg` 包根。
+4. 管理员上传 `.opkg`，ffos 安装解压后校验签名与绑定，通过后才创建安装目录、专用用户、
+   systemd 单元与数据库记录。
+
+规则与错误：
+
+- 一个应用一枚 key，长期有效；仅修改 `version` 的升级沿用原 key，修改 `id` 或 `name` 需重签。
+- `app-key.json` 是公开签名文件（可随工程/包分发）；**平台私钥绝不能放入应用工程、仓库或发给开发者**。
+- 平台方签发后自动在 `app-key-list.json`（默认平台私钥同目录，`--list` 可覆盖）追加/更新授权记录，字段含 `appId/appName/alg/keyFile/authorizedAt/signature`；同一 `appId+appName` 原地更新，不重复。
+- 未配置公钥：ffos 可启动，但安装返回 403 `APP_KEY_UNCONFIGURED`；
+  key 缺失/格式非法/签名错误/绑定不匹配返回 403 `APP_KEY_INVALID`，且不产生安装副作用。
+- `ffos-app validate`/`pack` 在缺少 `app-key.json` 时仍可用（便于开发期），但产物不能通过启用授权的 ffos 安装。
+- 授权只控制安装准入，不对包内容做防篡改签名；持有同一 `id/name` 合法 key 的替换包不在本期防护范围。
+- 启用授权前已安装的应用不会被追溯；卸载后重装或新设备安装需要有效 key。
 
 ## 3. 运行契约
 
@@ -194,11 +238,13 @@ make examples
 scripts/pack-app.sh examples/apps/service-demo build/service-demo.opkg
 ```
 
-脚本要求目录存在且包含 `manifest.json`，输出 tar.gz，`manifest.json` 位于包根；失败退出码非 0。
+脚本要求目录存在且包含 `manifest.json`，输出 tar.gz，`manifest.json` 位于包根；
+若工程根存在平台方签发的 `app-key.json` 会原样打入包根（正式安装前需先按 2.1 节申请并放入）。
+失败退出码非 0。
 
 ### 6.2 安装
 
-管理员登录桌面 → 打开“应用中心” → 点击“安装应用（.opkg）”选择包上传。安装时校验 manifest、安全解压（拒绝路径穿越/链接/设备文件/超限）、检查 id 唯一性，创建专用用户与数据目录、写 systemd 单元并启动（服务应用）。普通用户默认不可见，管理员在应用中心编辑“允许用户”（用户 ID 逗号分隔）授权。
+管理员登录桌面 → 打开“应用中心” → 点击“安装应用（.opkg）”选择包上传。安装时校验 manifest、安全解压（拒绝路径穿越/链接/设备文件/超限）、校验 `app-key.json` 授权签名与 `id/name` 绑定、检查 id 唯一性，然后才创建安装目录、专用用户与数据目录、写 systemd 单元并启动（服务应用）。授权校验失败返回 403，不产生任何安装副作用。普通用户默认不可见，管理员在应用中心编辑“允许用户”（用户 ID 逗号分隔）授权。
 
 ### 6.3 调试
 
@@ -210,7 +256,7 @@ scripts/pack-app.sh examples/apps/service-demo build/service-demo.opkg
 ## 7. 信任边界与安全说明
 
 - 第一版 iframe 应用与 ffos 同源（`/apps/<id>/`），同源脚本拥有与桌面页相同的 Cookie 与 API 访问能力；`sandbox="allow-scripts allow-same-origin allow-forms allow-downloads"` 无法阻止恶意同源脚本读取会话或调用 `/api/v1`。
-- 因此应用开发接口只面向**受信应用**（我方应用、内部团队或经认证的合作伙伴，管理员安装即视为信任），manifest 标记 `trust: "trusted"`。
+- 因此应用开发接口只面向**受信应用**（我方应用、内部团队或经认证的合作伙伴，管理员安装即视为信任），manifest 标记 `trust: "trusted"`；`app-key.json` 安装授权用于确认应用已经平台方签发，不改变应用在运行时受信边界的定位，也不提供包内容防篡改。
 - **不要**把第一版用于任意不可信第三方代码。未来公开生态需要先增加源隔离（独立子域或等价机制 + 短时启动票据/应用级身份），再扩展 manifest 与网关。
 
 ## 8. 常见错误排查
@@ -220,6 +266,8 @@ scripts/pack-app.sh examples/apps/service-demo build/service-demo.opkg
 | 页面样式/接口 404 | 硬编码 `/assets/...` 或 `/api/...`，挂在 `/apps/<id>/` 子路径后丢失前缀 | 使用相对路径或读取 `X-Forwarded-Prefix`。 |
 | 服务应用启动失败或网关 502 | 未监听 `FFOS_APP_SOCKET` 指定的 Unix socket，或监听地址/端口不对 | 检查 `FFOS_APP_SOCKET` / `FFOS_APP_PORT` 环境变量与日志。 |
 | 安装被拒 `APP_PACKAGE_INVALID` | 包缺 `manifest.json`、静态应用缺 `ui/index.html`、含 `..`/绝对路径/符号链接或超过 200 MiB | 用 `scripts/pack-app.sh` 重新打包，检查包内容。 |
+| 安装被拒 `APP_KEY_UNCONFIGURED` | ffos 未配置 `app_public_key` | 平台方用 `ffos-app keygen` 生成密钥对并把公钥配置写入后重启。 |
+| 安装被拒 `APP_KEY_INVALID` | 包根缺少 `app-key.json`，或格式非法、签名错误、`appId/appName` 与 manifest 不一致 | 按 2.1 节向平台方申请签发，放到应用根目录后重新打包。 |
 | 安装被拒 `APP_COMMAND_INVALID` | `service.command` 为空、首项为绝对路径或含 `..`，参数含空白/控制字符 | 使用相对路径，复杂参数拆成 argv 元素。 |
 | `ffos:notify`/`setTitle` 无效 | 未带 `v: 1`，或 `appId` 与 manifest id 不一致 | 按第 4 节格式发送消息。 |
 | 普通用户看不到应用 | 未授权 | 管理员在应用中心“允许用户”填写用户 ID。 |

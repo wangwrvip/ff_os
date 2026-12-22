@@ -55,6 +55,7 @@ sudo editor /etc/ffos/config.toml
 - `data_root`：持久化数据根目录，默认 `/userdata/ff_os`；SQLite/`setup-token`/应用数据放 `<data_root>/data`，已安装应用文件放 `<data_root>/apps`，文件管理固定根为 `<data_root>/files`（不提供任意宿主机路径根配置，历史任意根记录会在启动时清理）。
 - `data_dir` / `apps_dir`：可选显式覆盖派生目录（默认 `<data_root>/data`、`<data_root>/apps`）。
 - `run_dir`：应用运行时目录（Unix socket 等），默认 `/run/ff_os`。
+- `app_public_key`：应用安装授权校验使用的平台 Ed25519 公钥（标准 Base64 编码的 32 字节原始公钥）。可留空启动，但此时安装应用会返回 403 `APP_KEY_UNCONFIGURED`；非空但 Base64/长度非法时 ffos 启动失败。配置方式见 5.1 节。
 - `tls_cert` / `tls_key`：可选，启用 HTTPS 时必须成对配置。
 - `log_level`：`debug` / `info` / `warn` / `error`。
 
@@ -93,18 +94,59 @@ curl -sS http://127.0.0.1:8080/api/v1/setup/status
 # 初始化前：{"needsSetup":true}；初始化后：{"needsSetup":false}
 ```
 
+## 5.1 应用安装授权公钥（app_public_key）
+
+ffos 使用 Ed25519 离线验签控制应用安装准入：平台方离线保管私钥，ffos 只内置公钥；应用包根必须带有与 `manifest.id + manifest.name` 绑定的 `app-key.json`。
+
+1. 在平台方离线机器生成平台密钥对（只需一次，使用与目标架构匹配的 `ffos-app`）：
+
+   ```bash
+   build/ffos-app keygen --private /root/ffos-platform.key --public /root/ffos-platform.pub
+   ```
+
+   - `ffos-platform.key` 为 PKCS#8 PEM 私钥（0600），必须离线备份保管，**不得**提交 git、放进应用工程或发给开发者；
+   - 命令输出的 `app_public_key = "..."` 行可直接追加到 ffos 的 `/etc/ffos/config.toml`，然后重启 ffos；
+   - 命令拒绝覆盖已存在的同名密钥文件；`ffos-platform.pub` 的内容即标准 Base64 公钥字符串。
+2. 开发者提交应用 `manifest.json` 的 `id` 与 `name` 申请授权；平台方直接填 id/name，一条命令签发并交付 `app-key.json`（无需应用目录或 manifest 文件）：
+
+   ```bash
+   build/ffos-app sign --key /root/ffos-platform.key \
+     --id <manifest.id> --name "<manifest.name>" --out /root/ffos-platform
+   ```
+
+   `--out` 传目录时输出到 `<目录>/<appId>/app-key.json`（如 `/root/ffos-platform/<manifest.id>/app-key.json`），目录不存在会自动递归创建；`--out` 以 `.json` 结尾时按具体文件路径处理（兼容旧命令），省略时默认当前目录 `app-key.json`。命令同时把公开授权记录追加/更新到平台授权列表 `app-key-list.json`（默认在平台私钥同目录，可用 `--list` 指定；记录 `appId/appName/alg/keyFile/authorizedAt/signature`，同一 `appId+appName` 原地更新）；`--manifest <manifest.json>` 模式仍兼容。
+
+3. 开发者将 `app-key.json` 放在应用工程根目录后打包（`scripts/pack-app.sh`、`ffos-app pack` 或 `make pack` 会原样打入 `.opkg` 包根）；管理员上传安装时 ffos 离线验签。
+
+规则与故障排查：
+
+- 同一 `id/name` 的 `version` 升级沿用原 key；修改 `id` 或 `name` 需重新申请签发。
+- 未携带/损坏/签名错误/绑定不匹配的 key 返回 403 `APP_KEY_INVALID`，不创建安装目录、专用用户、unit 或数据库记录。
+- 未配置 `app_public_key` 时 ffos 仍可启动，但安装返回 403 `APP_KEY_UNCONFIGURED`；检查 `/etc/ffos/config.toml` 是否写入了 `keygen` 输出的配置行并已重启。
+- 启用授权前已安装的应用不被追溯，可继续列出/运行；卸载后重装或新设备安装必须携带有效 `app-key.json`。
+- 授权只防未申请应用被安装，不对应用包内容做防篡改签名。
+
 ## 6. 安装示例应用（可选）
+
+示例源码不预置 `app-key.json`；先用 5.1 节的平台私钥为示例 manifest 签发再打包（复制到 `build/` 下以免污染源码目录）：
 
 ```bash
 # 纯静态示例
-scripts/pack-app.sh examples/apps/static-hello build/static-hello.opkg
+mkdir -p build/app-src
+cp -R examples/apps/static-hello build/app-src/static-hello
+build/ffos-app sign --key /root/ffos-platform.key --id com.example.static-hello --name "静态示例" --out build/keys
+cp build/keys/com.example.static-hello/app-key.json build/app-src/static-hello/app-key.json
+scripts/pack-app.sh build/app-src/static-hello build/static-hello.opkg
 
 # 带服务示例（需先编译 bin/server）
 make examples
-scripts/pack-app.sh examples/apps/service-demo build/service-demo.opkg
+cp -R examples/apps/service-demo build/app-src/service-demo
+build/ffos-app sign --key /root/ffos-platform.key --id com.example.service-demo --name "服务示例" --out build/keys
+cp build/keys/com.example.service-demo/app-key.json build/app-src/service-demo/app-key.json
+scripts/pack-app.sh build/app-src/service-demo build/service-demo.opkg
 ```
 
-管理员登录桌面 → “应用中心” → “安装应用（.opkg）” 上传；服务应用会生成 `/etc/systemd/system/ffos-app-<id>.service` 与专用用户 `ffos-app-<id前缀15位>-<sha256前6位>`，通过 `/apps/<id>/` 统一网关访问。
+管理员登录桌面 → “应用中心” → “安装应用（.opkg）” 上传；ffos 先校验 `app-key.json` 授权，再创建安装目录/专用用户/systemd 单元（`/etc/systemd/system/ffos-app-<id>.service`，用户 `ffos-app-<id前缀15位>-<sha256前6位>`）并启动，通过 `/apps/<id>/` 统一网关访问。
 
 ## 7. 升级
 

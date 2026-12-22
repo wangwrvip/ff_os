@@ -30,6 +30,7 @@
 | TASK-001 | 实现 ffos Web 管理桌面第一版 | 需求分析/REQ-001-ffos-web-desktop.md | 详细设计/ffos/README.md | 详细设计/测试设计/用例/ffos.md | — | ffos | 已完成（QEMU/root 验收待环境） | full | [任务列表/plans/TASK-001.md](plans/TASK-001.md) |
 | TASK-002 | 实现 SSH 终端应用（应用包） | 需求分析/REQ-002-ssh-terminal-app.md | 详细设计/ssh-app/README.md | 详细设计/测试设计/用例/ssh-app.md | — | ssh-app | 已完成（root+systemd/QEMU 验收待环境） | full | [任务列表/plans/TASK-002.md](plans/TASK-002.md) |
 | TASK-003 | 独立应用工程模板与 ffos-app 开发 CLI | 需求分析/REQ-003-app-sdk-template.md | 详细设计/app-sdk/README.md | 详细设计/测试设计/用例/app-sdk.md | — | app-sdk | 已完成 | full | [任务列表/plans/TASK-003.md](plans/TASK-003.md) |
+| TASK-004 | 应用安装授权 key（Ed25519 离线验签） | 需求分析/REQ-004-app-key.md | 详细设计/app-auth/README.md | 详细设计/测试设计/用例/app-auth.md | — | app-auth | 已完成（root+systemd 实装待环境） | full | [任务列表/plans/TASK-004.md](plans/TASK-004.md) |
 
 关联列写相对文档根的纯文本路径；没有的写 `—`。若用 Markdown 链接，链接按本文件所在目录解析，用 `../` 指回文档根。纯重构 / 杂务的需求列写 `—`。
 
@@ -40,6 +41,7 @@
 | TASK-001 | 实现 ffos Web 管理桌面第一版 | 已完成（QEMU/root 验收待环境） | [任务列表/plans/TASK-001.md](plans/TASK-001.md) |
 | TASK-002 | 实现 SSH 终端应用（应用包） | 已完成（root+systemd/QEMU 验收待环境） | [任务列表/plans/TASK-002.md](plans/TASK-002.md) |
 | TASK-003 | 独立应用工程模板与 ffos-app 开发 CLI | 已完成 | [任务列表/plans/TASK-003.md](plans/TASK-003.md) |
+| TASK-004 | 应用安装授权 key（Ed25519 离线验签） | 已完成（root+systemd 实装待环境） | [任务列表/plans/TASK-004.md](plans/TASK-004.md) |
 
 ### 按模块
 
@@ -48,6 +50,7 @@
 | ffos | TASK-001 | 实现 ffos Web 管理桌面第一版 | 已完成（QEMU/root 验收待环境） |
 | ssh-app | TASK-002 | 实现 SSH 终端应用（应用包） | 已完成（root+systemd/QEMU 验收待环境） |
 | app-sdk | TASK-003 | 独立应用工程模板与 ffos-app 开发 CLI | 已完成 |
+| app-auth | TASK-004 | 应用安装授权 key（Ed25519 离线验签） | 已完成（root+systemd 实装待环境） |
 
 ### 按阶段
 
@@ -56,3 +59,4 @@
 | 实现 | TASK-001 | 实现 ffos Web 管理桌面第一版 | 已完成（QEMU/root 验收待环境） |
 | 实现 | TASK-002 | 实现 SSH 终端应用（应用包） | 已完成（root+systemd/QEMU 验收待环境） |
 | 实现 | TASK-003 | 独立应用工程模板与 ffos-app 开发 CLI | 已完成 |
+| 实现 | TASK-004 | 应用安装授权 key（Ed25519 离线验签） | 已完成（root+systemd 实装待环境） |

@@ -46,6 +46,7 @@ apps/ssh-terminal/          # 独立 Go 工程（可单独复制/构建，不依
 ├─ Makefile                 # build / test / pack
 ├─ scripts/pack-app.sh      # 独立打包脚本（或使用 ffos-app pack）
 ├─ manifest.json
+├─ app-key.json             # 平台方签发的安装授权 key（不预置在仓库，签发后放入根目录）
 ├─ icon.svg
 ├─ ui/                      # 终端页面与离线 xterm.js 资源
 │  ├─ index.html
@@ -56,6 +57,7 @@ apps/ssh-terminal/          # 独立 Go 工程（可单独复制/构建，不依
 
 com.example.ssh-terminal.opkg（tar.gz，打包产物）
 ├─ manifest.json
+├─ app-key.json             # 安装授权 key（绑定 id + name；启用授权的 ffos 安装必需）
 ├─ icon.svg
 ├─ ui/
 └─ bin/ssh-terminal         # 服务可执行文件（manifest.service.command[0]）
@@ -163,7 +165,7 @@ manifest 关键字段（已实现）：
 
 ## 流程
 
-1. 管理员在应用中心安装 `com.example.ssh-terminal.opkg`；ffos 创建专用用户/数据目录/运行目录、写 systemd 单元并启动 `bin/ssh-terminal`。
+1. 管理员在应用中心安装 `com.example.ssh-terminal.opkg`；ffos 先校验包根 `app-key.json` 的 Ed25519 签名与 `manifest.id/name` 绑定（缺失/无效返回 403 `APP_KEY_INVALID`，未配置平台公钥返回 403 `APP_KEY_UNCONFIGURED`），通过后创建专用用户/数据目录/运行目录、写 systemd 单元并启动 `bin/ssh-terminal`。
 2. 用户打开桌面图标；桌面通过 `/apps/com.example.ssh-terminal/` 加载 iframe，页面加载 xterm.js 并建立 `ws(s)://<host>/apps/com.example.ssh-terminal/ws`。
 3. ffos 网关校验会话 Cookie、应用授权与 Upgrade；清洗客户端头并注入 `X-Ffos-*` / `X-Forwarded-Prefix` 后代理到应用 Unix socket。
 4. 应用读取身份头；客户端发送 `connect`；应用校验目标与认证字段，解析私钥（如需 passphrase），建立 SSH 连接并校验主机密钥。
@@ -192,7 +194,7 @@ manifest 关键字段（已实现）：
   - `TestIdleTimeout`：空闲超时返回 `SSH_SESSION_TIMEOUT` 与 `closed(idle-timeout)` 并清理；
   - `TestConcurrentSessionsCleanup`：多会话互不干扰、断开后槽位/SSH 连接/goroutine 回落。
 - 前端脚本测试（`ui/app_test.mjs`，`node --test`）：独立渲染、`ffos:context`、WebSocket 子路径推导、连接消息、清空密码、主机密钥接受/拒绝、`ready` 后顶层字段 `ffos:window.setTitle`/`ffos:notify`、输入/resize/断开。需 Node 18+；`make test` 在有 node 时执行。
-- 打包/安装：`tests/pack_app_test.sh`（扩展）校验独立工程构建、`.opkg` 成员与 manifest；现有 gateway 测试验证 `/apps/<id>/*` 代理、头清洗/注入与未授权 403；真实 root+systemd/QEMU 安装/卸载/WebSocket 经网关路径（TC-SSH-010）待具备环境补跑。
+- 打包/安装：`tests/pack_app_test.sh`（扩展）校验独立工程构建、临时平台密钥按 `--id/--name` 直签 `app-key.json` 并记录授权列表、`.opkg` 成员与 manifest；`apps/ssh-terminal/README.md` 说明一条命令申请/放置 key、授权列表与错误码；现有 gateway 测试验证 `/apps/<id>/*` 代理、头清洗/注入与未授权 403；真实 root+systemd/QEMU 安装/卸载/WebSocket 经网关路径（TC-SSH-010）待具备环境补跑。
 - 手工验收：桌面窗口打开、本机/远程连接、主机密钥首次确认、断开重连、错误提示、Host Bridge 标题/通知。
 - 用例文档见 `详细设计/测试设计/用例/ssh-app.md`。
 
@@ -203,3 +205,5 @@ manifest 关键字段（已实现）：
 | 2026-12-22 | v0.1 | 新建 ssh-app 模块详细设计：应用包结构、网关/身份头对接、WebSocket 协议、主机密钥、会话限制与测试要点 |
 | 2026-12-22 | v0.2 | 明确 SSH 应用为独立 Go 工程（`apps/ssh-terminal/`，独立 go.mod/Makefile/打包脚本），与 TASK-003 独立工程模板/CLI 约定对齐 |
 | 2026-12-22 | v0.3 | 按实现同步后端/前端结构、known_hosts JSON 格式、Host Bridge 顶层字段、`SSH_SESSION_LIMIT` 错误码、测试文件与覆盖说明 |
+| 2026-12-22 | v0.4 | TASK-004：应用包需携带平台方签发的 `app-key.json`（不在仓库预置私钥/key）；安装流程增加授权验签；README 与打包测试同步 |
+| 2026-12-22 | v0.5 | 签发简化：README 改为 `ffos-app sign --key ... --id com.example.ssh-terminal --name "SSH 终端"` 一条命令直接签发，自动登记授权列表 `app-key-list.json` |

@@ -7,7 +7,7 @@
 app-sdk 是 ffos 的独立应用开发配套模块，包含两部分：
 
 1. **独立应用工程模板 `app-template/`**：可复制到 ffos 仓库外独立开发、构建、测试、打包的 Go 应用工程；
-2. **`ffos-app` CLI**：单二进制开发工具，提供工程初始化、manifest/目录校验、`.opkg` 打包、本地开发代理（模拟 ffos 统一网关与身份头）。
+2. **`ffos-app` CLI**：单二进制开发工具，提供工程初始化、manifest/目录校验、`.opkg` 打包、本地开发代理（模拟 ffos 统一网关与身份头），以及平台方离线签发应用授权 key 的 `keygen`/`sign` 子命令。
 
 本模块不改变 ffos 应用运行时契约（`docs/app-dev/guide.md` 的 `schemaVersion: 1`），应用运行时仍由 ffos 的 `internal/apps` 与 `internal/gateway` 管理；CLI 仅复用同一校验规则作为开发期工具。
 
@@ -17,11 +17,11 @@ app-sdk 是 ffos 的独立应用开发配套模块，包含两部分：
 
 - 负责：
   - 独立工程模板与示例（不 import ffos 内部包，只依赖公开契约）；
-  - `ffos-app init/validate/pack/dev/version` 子命令；
+  - `ffos-app init/validate/pack/dev/version` 子命令与 `keygen/sign` 平台签发子命令；
   - 本地开发网关代理：`/apps/<id>/*` 前缀、静态托管/服务上游启动与代理、WebSocket、模拟身份头；
   - 开发文档与模板 README。
 - 不负责：
-  - ffos 应用安装/卸载、systemd 单元、应用授权、生产网关（由 ffos 负责）；
+  - ffos 应用安装/卸载、systemd 单元、服务端应用授权验签与生产网关（由 ffos `app-auth`/`apps.Manager` 负责，CLI 仅签发 `app-key.json`）；
   - 应用市场、签名、在线分发；
   - 修改 `manifest.schema.json` 或运行时环境变量约定；
   - 不可信第三方应用隔离。
@@ -36,11 +36,16 @@ ffos-app init <dir> --id <app-id> --name <display-name> [--kind service|static] 
 ffos-app validate <app-dir>
 ffos-app pack <app-dir> <output.opkg>
 ffos-app dev <app-dir> [--listen 127.0.0.1:18090] [--user dev] [--role admin] [--no-browser]
+ffos-app keygen --private <platform.key> --public <platform.pub>
+ffos-app sign --key <platform.key> --id <app-id> --name <display-name> [--out app-key.json] [--list app-key-list.json]
+ffos-app sign --key <platform.key> --manifest <manifest.json> [--out app-key.json] [--list app-key-list.json]
 ```
 
 - `init`：创建目录骨架；`--kind service`（默认）生成 manifest（含 `service.command: ["bin/server"]`、`upstream.kind: "unix"`）、`server/main.go`、`ui/`、`icon.svg`、`Makefile`、`scripts/pack-app.sh`、`go.mod`、`README.md`；`--kind static` 生成无 `service` 的静态 manifest 与 `ui/`。目标目录非空时拒绝（非 0 退出）。
-- `validate`：解析 `<app-dir>/manifest.json`（复用与 `apps.ParseManifest` 相同规则）、检查 `icon` 相对路径存在、静态应用 `ui/index.html` 存在、服务应用 `service.command[0]` 存在且可执行、包内路径安全；合法退出 0，非法退出 1 并输出可读错误。
-- `pack`：先执行 `validate`，再生成 tar.gz（manifest 在包根，成员路径相对包根，排除 `.git/`、`node_modules/`、`dist/`、`.ffos-dev/`、`*.opkg`）；输出路径不能位于包内被递归打包（或排除输出文件）；成功退出 0，失败非 0。
+- `validate`：解析 `<app-dir>/manifest.json`（复用与 `apps.ParseManifest` 相同规则）、检查 `icon` 相对路径存在、静态应用 `ui/index.html` 存在、服务应用 `service.command[0]` 存在且可执行、包内路径安全；若根目录存在 `app-key.json`，校验其格式/签名长度及 `appId/appName` 与 manifest 绑定（不验签），缺失不报错；合法退出 0，非法退出 1 并输出可读错误。
+- `pack`：先执行 `validate`，再生成 tar.gz（manifest 在包根，成员路径相对包根，`app-key.json` 若存在则原样包含，排除 `.git/`、`node_modules/`、`dist/`、`.ffos-dev/`、`*.opkg`）；输出路径不能位于包内被递归打包（或排除输出文件）；成功退出 0，失败非 0。
+- `keygen`：生成平台 Ed25519 密钥对，私钥写 PKCS#8 PEM（0600，拒绝覆盖），公钥写 Base64 文本（0644），stdout 打印 `app_public_key = "..."`；不输出私钥内容。
+- `sign`：`--manifest` 与 `--id/--name` 二选一；`--id/--name` 直签不需要应用目录/manifest（`apps.SignAppKeyByIDName` 校验 id 格式与 name 非空），`--manifest` 复用 `apps.ParseManifest` 兼容旧流程。`--out` 传目录时输出 `<out>/<appId>/app-key.json` 并自动递归创建目录（如 `--out /root/ffos-platform`），以 `.json` 结尾时按具体文件路径兼容，省略时默认当前目录 `app-key.json`；`--list` 默认平台私钥同目录 `app-key-list.json`（父目录自动创建）；生成 `app-key.json`（0644，末尾换行，原子写入）同时追加/更新公开授权列表（同一 `appId+appName` 原地更新，不同应用追加；列表含 `appId/appName/alg/keyFile/authorizedAt/signature`）。成功输出 key 路径、appId/appName 摘要与列表路径，不输出签名/私钥全文；列表损坏/超限/版本不兼容或参数非法时报错且不生成 key。
 - `dev`：本地开发代理（见下节）；启动后打印访问 URL `http://<listen>/apps/<id>/`，Ctrl-C 退出并清理子进程与临时目录。
 - `version`：打印 `ffos-app <version>`。
 
@@ -121,6 +126,7 @@ app-template/
   - `dev` 静态托管子路径/SPA/符号链接逃逸；服务代理路径重写、头清洗/注入、WebSocket、上游失败 502、子进程退出清理。
 - 独立工程测试：复制/生成模板到临时目录，执行 `go test ./...`、`make build`、`ffos-app pack` 成功；检查无 `ffos/internal` import（已由 `TestAppTemplateStandaloneBuild` 覆盖）。
 - 实现补充：初始化生成的可执行 `bin/server` 是带 `ffos-app-unbuilt-placeholder` 标记的占位脚本（保证 `init` 后 `validate` 立即通过）；`make build` 覆盖为真实二进制；`pack` 与模板打包脚本检测到占位标记时拒绝打包并提示先构建。
+- 授权 key（TASK-004）：`TestCLIKeygenSignValidatePack` 覆盖 keygen/sign/validate/pack 与重复写入拒绝；`TestCLISignByIDNameAndList`/`TestCLISignDefaultPaths`/`TestCLISignOutDirectoryAutoCreate` 覆盖 `--id/--name` 直签、授权列表追加/同应用更新/默认路径、`--out` 目录输出与自动建目录及错误路径；`TestValidateDirAppKey`、`TestPackIncludesAppKey` 覆盖 key 校验与打包；`tests/pack_app_test.sh` 用临时密钥直签 `app-template`/`apps/ssh-terminal`、验包并检查授权列表。
 - 回归测试：现有 `make test`、`make build`、集成冒烟保持通过。
 
 ## 修改日志
@@ -129,3 +135,6 @@ app-template/
 | --- | --- | --- |
 | 2026-12-22 | v0.1 | 新建 app-sdk 模块详细设计：独立应用模板、ffos-app CLI 子命令、本地开发代理与校验一致性设计 |
 | 2026-12-22 | v0.2 | 实现 app-template、internal/appdev、cmd/ffos-app 与 Makefile 目标；补充占位脚本、实现文件与测试结果 |
+| 2026-12-22 | v0.3 | TASK-004：CLI 新增 `keygen`/`sign`，`validate` 校验已有 `app-key.json` 格式与绑定，`pack` 原样包含；模板/SSH 文档与临时签发打包测试同步 |
+| 2026-12-22 | v0.4 | `sign` 简化：支持 `--id/--name` 直签（无需应用目录/manifest），默认输出 `app-key.json` 并自动追加/更新授权列表 `app-key-list.json`；保留 `--manifest` 兼容模式 |
+| 2026-12-22 | v0.5 | `--out` 支持输出目录：`--out <dir>` 输出 `<dir>/<appId>/app-key.json` 并自动递归建目录；`.json` 文件路径兼容；`--list` 父目录自动创建 |

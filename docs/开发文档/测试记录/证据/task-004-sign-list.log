@@ -1,0 +1,121 @@
+== 2026-12-22T07:42:41Z TASK-004 补充：sign --id/--name 直签与授权列表 ==
+$ gofmt -l internal cmd
+$ go vet ./...
+$ go test -v ./internal/apps -run TestSignAppKeyByIDName
+=== RUN   TestSignAppKeyByIDName
+=== RUN   TestSignAppKeyByIDName/bad_id_upper
+=== RUN   TestSignAppKeyByIDName/bad_id_slash
+=== RUN   TestSignAppKeyByIDName/empty_name
+=== RUN   TestSignAppKeyByIDName/blank_name
+=== RUN   TestSignAppKeyByIDName/nul_name
+=== RUN   TestSignAppKeyByIDName/bad_private_key
+--- PASS: TestSignAppKeyByIDName (0.00s)
+    --- PASS: TestSignAppKeyByIDName/bad_id_upper (0.00s)
+    --- PASS: TestSignAppKeyByIDName/bad_id_slash (0.00s)
+    --- PASS: TestSignAppKeyByIDName/empty_name (0.00s)
+    --- PASS: TestSignAppKeyByIDName/blank_name (0.00s)
+    --- PASS: TestSignAppKeyByIDName/nul_name (0.00s)
+    --- PASS: TestSignAppKeyByIDName/bad_private_key (0.00s)
+PASS
+ok  	ffos/internal/apps	0.004s
+$ go test -v ./cmd/ffos-app
+=== RUN   TestVersionCommand
+--- PASS: TestVersionCommand (0.00s)
+=== RUN   TestCLIInitValidatePack
+--- PASS: TestCLIInitValidatePack (0.00s)
+=== RUN   TestCLIValidateErrors
+--- PASS: TestCLIValidateErrors (0.00s)
+=== RUN   TestCLIInitStatic
+--- PASS: TestCLIInitStatic (0.00s)
+=== RUN   TestCLIKeygenSignValidatePack
+--- PASS: TestCLIKeygenSignValidatePack (0.00s)
+=== RUN   TestCLISignByIDNameAndList
+--- PASS: TestCLISignByIDNameAndList (0.00s)
+=== RUN   TestCLISignDefaultPaths
+--- PASS: TestCLISignDefaultPaths (0.00s)
+PASS
+ok  	ffos/cmd/ffos-app	(cached)
+$ make test
+CGO_ENABLED=0 go test ./...
+?   	ffos/cmd/ffos	[no test files]
+ok  	ffos/cmd/ffos-app	0.013s
+?   	ffos/examples/apps/service-demo/server	[no test files]
+ok  	ffos/internal/appdev	1.153s
+ok  	ffos/internal/apps	0.408s
+ok  	ffos/internal/audit	(cached)
+ok  	ffos/internal/auth	(cached)
+ok  	ffos/internal/config	(cached)
+ok  	ffos/internal/files	(cached)
+ok  	ffos/internal/gateway	0.182s
+ok  	ffos/internal/httpapi	2.911s
+ok  	ffos/internal/metrics	(cached)
+?   	ffos/internal/platform	[no test files]
+ok  	ffos/internal/platform/ubuntu	(cached)
+ok  	ffos/internal/store	(cached)
+?   	ffos/web	[no test files]
+$ make web-test
+npm --prefix web test
+
+> ffos-web@0.1.0 test
+> vitest run
+
+
+ RUN  v1.6.1 /home/wangwenrong/work/wangwrtest/ffos/web
+
+ ✓ src/api/ws.test.ts  (2 tests) 13ms
+ ✓ src/api/client.test.ts  (2 tests) 9ms
+ ✓ src/stores/metrics.test.ts  (3 tests) 9ms
+ ✓ src/wm/windowStore.test.ts  (7 tests) 17ms
+ ✓ src/stores/auth.test.ts  (3 tests) 19ms
+ ✓ src/wm/protocol.test.ts  (5 tests) 19ms
+ ✓ src/stores/apps.test.ts  (6 tests) 20ms
+ ✓ src/views/LoginView.test.ts  (1 test) 136ms
+ ✓ src/views/SettingsView.test.ts  (9 tests) 436ms
+ ✓ src/views/FilesView.test.ts  (9 tests) 387ms
+ ✓ src/views/DeviceView.test.ts  (7 tests) 414ms
+ ✓ src/views/AppsView.test.ts  (7 tests) 286ms
+ ✓ src/views/MetricsView.test.ts  (4 tests) 189ms
+ ✓ src/apps/registry.test.ts  (1 test) 4ms
+ ✓ src/shell/DesktopShell.test.ts  (5 tests) 236ms
+
+ Test Files  15 passed (15)
+      Tests  71 passed (71)
+   Start at  15:42:47
+   Duration  2.99s (transform 4.91s, setup 968ms, collect 10.13s, tests 2.19s, environment 12.28s, prepare 3.12s)
+
+$ make build
+npm --prefix web run build
+
+> ffos-web@0.1.0 build
+> vue-tsc --noEmit && vite build
+
+vite v5.4.21 building for production...
+transforming...
+✓ 92 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.39 kB │ gzip:  0.27 kB
+dist/assets/index-CKQdjUGb.css   23.60 kB │ gzip:  4.37 kB
+dist/assets/index-D9sBn-8s.js   224.53 kB │ gzip: 86.06 kB
+✓ built in 1.53s
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=dev" -o build/ffos ./cmd/ffos
+$ make ffos-app
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=dev" -o build/ffos-app ./cmd/ffos-app
+$ bash tests/pack_app_test.sh
+已生成应用包：/tmp/tmp.2lTHYWL7vi/static.opkg
+pack_app_test: PASS
+$ bash tests/integration/run.sh
+[integration] SKIP: root + systemd 环境不可用：服务应用安装/启停、systemd 单元与 loop 挂载将被跳过
+[integration] 启动 ffos：/home/wangwenrong/work/wangwrtest/ffos/build/ffos serve --config /tmp/tmp.0r9P0BHWQA/config.toml
+[integration] 初始化与管理员会话 OK
+[integration] 文件上传/列表/下载（含 Range）/越界拒绝/删除 OK
+[integration] 设备信息与监控快照 OK
+[integration] 静态示例应用安装/网关/卸载 OK
+[integration] SKIP: 跳过服务应用安装与生命周期（非 root 或 systemd 不可用）；已验证打包：/tmp/tmp.0r9P0BHWQA/service-demo.opkg
+[integration] 授权列表（直签 + manifest 签发）记录 OK
+[integration] 启动未配置 app_public_key 的 ffos：/home/wangwenrong/work/wangwrtest/ffos/build/ffos serve --config /tmp/tmp.0r9P0BHWQA/nokey-config.toml
+[integration] 未配置 app_public_key 时 403 APP_KEY_UNCONFIGURED OK
+[integration] 全部集成检查通过
+FFOS_SMOKE_OK
+$ python3 tools/doc_kit/doc_lint.py
+汇总：0 error，0 warning，0 条被基线抑制

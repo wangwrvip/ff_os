@@ -30,6 +30,7 @@
 | [ffos](详细设计/ffos/README.md) | Linux Web 管理桌面第一版（完整设计见 `docs/superpowers/specs/2026-12-21-ffos-web-desktop-design.md`） |
 | [ssh-app](详细设计/ssh-app/README.md) | ffos SSH 终端应用包（本机与远程 SSH 连接，经统一网关 WebSocket） |
 | [app-sdk](详细设计/app-sdk/README.md) | 独立应用工程模板与 ffos-app 开发 CLI（init/validate/pack/dev） |
+| [app-auth](详细设计/app-auth/README.md) | 应用安装授权 key（Ed25519 离线验签、ffos-app keygen/sign） |
 
 每个模块一份 `README.md`，新增模块时按下面的写法补一行：
 

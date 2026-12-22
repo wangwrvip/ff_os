@@ -17,6 +17,7 @@ apps/ssh-terminal/
 ├─ Makefile                  # build / test / pack / clean
 ├─ scripts/pack-app.sh       # 独立打包脚本
 ├─ manifest.json             # com.example.ssh-terminal，service: bin/ssh-terminal (unix)
+├─ app-key.json              # 平台方签发后放入根目录（仓库不预置/不提交真实私钥）
 ├─ icon.svg
 ├─ ui/
 │  ├─ index.html             # 连接表单 + xterm 终端，资源使用相对路径
@@ -51,8 +52,45 @@ make ffos-app
 ../../build/ffos-app pack . dist/com.example.ssh-terminal.opkg
 ```
 
-打包产物 `.opkg` 为 tar.gz：包根 `manifest.json` + `icon.svg` + `ui/` + `bin/ssh-terminal`，
+打包产物 `.opkg` 为 tar.gz：包根 `manifest.json` + `app-key.json`（若已签发）+ `icon.svg` + `ui/` + `bin/ssh-terminal`，
 可上传到 ffos 应用中心安装（默认仅管理员可见，管理员可在应用中心授权普通用户）。
+
+## 应用授权 key（安装必需）
+
+ffos 安装 `.opkg` 时要求包根存在与 `manifest.id = com.example.ssh-terminal`、
+`manifest.name = SSH 终端` 绑定的 `app-key.json`。本仓库不预置固定 key，也不保存平台私钥。
+
+1. 开发者向平台方提交本应用 manifest 的 `id` 与显示名称，申请签发；
+2. 平台方使用离线保管的平台私钥签发并交付 `app-key.json`：
+
+   ```bash
+   # 平台方：平台密钥对初始化（仅首次，私钥 0600 离线保管）
+   ffos-app keygen --private /root/ffos-platform.key --public /root/ffos-platform.pub
+   # 将输出的 app_public_key = "..." 写入 ffos 的 /etc/ffos/config.toml 并重启
+
+   # 平台方：一条命令为 SSH 终端签发 app-key.json（直接填 id 与 name，无需应用目录/manifest）
+   ffos-app sign --key /root/ffos-platform.key \
+     --id com.example.ssh-terminal --name "SSH 终端" \
+     --out /root/ffos-platform
+   # --out 传目录：生成 /root/ffos-platform/com.example.ssh-terminal/app-key.json（目录自动创建）
+   # 同时追加/更新 /root/ffos-platform/app-key-list.json 授权列表
+   # 也可 --out 指定 .json 文件路径或省略（当前目录 app-key.json）
+   ```
+
+3. 开发者把收到的 `app-key.json` 放到本工程根目录，再执行：
+
+   ```bash
+   ffos-app validate .
+   make pack
+   ```
+
+- 同一 `id/name` 的版本升级（修改 `version`）继续使用原 key；修改 `id` 或 `name` 必须重新申请。
+- 缺失/非法/绑定不匹配的 key 会导致安装返回 403 `APP_KEY_INVALID`；ffos 未配置
+  `app_public_key` 时安装返回 403 `APP_KEY_UNCONFIGURED`。`validate`/`pack` 在缺少 key 时仍可运行，
+  但产物不能通过启用授权的 ffos 安装。
+- `app-key.json` 是公开签名文件，可随包分发；平台私钥（`platform.key`）绝不能提交到仓库或发给开发者。
+- 平台授权列表 `app-key-list.json` 默认保存在平台私钥同目录（`--list` 可覆盖），仅记录公开信息与签发时间，不保存私钥。
+- 本期授权只防未申请应用被安装，不对包内容防篡改；同 `id/name` 合法 key 的包替换不在防护范围。
 
 ## 本地开发调试
 
@@ -130,4 +168,6 @@ WebSocket 握手必须携带网关注入的 `X-Ffos-User-Id`（正整数）与 `
 | `SSH_DIAL_FAILED` | 网络不可达、端口未监听或 SSH 服务异常 | 检查目标网络与 sshd 状态 |
 | `SSH_SESSION_LIMIT` | 并发会话数达到上限 | 断开闲置会话或调整 `FFOS_SSH_MAX_SESSIONS` |
 | `SSH_SESSION_TIMEOUT` | 会话空闲超时 | 重新连接 |
+| 安装返回 403 `APP_KEY_INVALID` | 包根缺少 `app-key.json`，或 `appId/appName` 与 manifest 不一致、签名无效 | 按“应用授权 key”流程重新申请签发并打包 |
+| 安装返回 403 `APP_KEY_UNCONFIGURED` | ffos 未配置 `app_public_key` | 平台方运行 `ffos-app keygen` 并把配置行写入 `/etc/ffos/config.toml` 后重启 |
 | 页面样式或脚本 404 | 被放到非 `/apps/<id>/` 路径或静态资源缺失 | 确认经网关访问且 `ui/vendor/*` 已打包 |

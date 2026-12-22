@@ -28,7 +28,8 @@ ffos-app init myapp --id com.example.myapp --name "My App" --kind service
 ├─ ui/                     # 前端页面，使用相对路径加载资源
 ├─ server/                 # Go 服务入口（监听 Unix socket 或 127.0.0.1 端口）
 ├─ Makefile                # build / test / pack / clean
-└─ scripts/pack-app.sh     # 独立打包脚本，不依赖 ffos 仓库
+├─ scripts/pack-app.sh     # 独立打包脚本，不依赖 ffos 仓库
+└─ app-key.json            # 平台方签发后放入应用根目录（模板不预置）
 ```
 
 ## 构建与测试
@@ -60,6 +61,36 @@ ffos-app dev . --listen 127.0.0.1:18090
 
 `ffos-app dev` 不做登录/CSRF 校验，仅限本机开发调试，不能用于生产。
 
+## 应用授权 key（app-key.json）
+
+ffos 安装应用时必须校验开发者向平台方申请的应用授权 key：`app-key.json`
+由平台方用离线保管的 Ed25519 私钥签发，绑定 `manifest.json` 的 `id` 与 `name`。
+模板本身不预置 `app-key.json`，也不包含任何平台私钥。
+
+```bash
+# 平台方初始化平台密钥对（只做一次；私钥 0600 离线保管）
+ffos-app keygen --private /root/ffos-platform.key --public /root/ffos-platform.pub
+# 将标准输出中的 app_public_key = "..." 行写入 ffos 的 /etc/ffos/config.toml 并重启
+
+# 开发者提交 manifest（id + name）申请后，平台方一条命令签发（无需应用目录或 manifest 文件）
+ffos-app sign --key /root/ffos-platform.key --id <manifest.id> --name "<manifest.name>" --out /root/ffos-platform
+# --out 传目录：输出 <目录>/<manifest.id>/app-key.json，目录不存在自动创建
+# 不传 --out：当前目录生成 app-key.json；也可传以 .json 结尾的具体文件路径
+# 同时追加/更新私钥同目录授权列表 app-key-list.json（可用 --list 覆盖）；--manifest 模式仍兼容
+# 开发者将 app-key.json 放到应用工程根目录，再校验与打包
+ffos-app validate .
+make pack
+```
+
+- 一个应用一枚 key，绑定 `manifest.id + manifest.name`（逐字节匹配）；同一 `id/name`
+  的不同 `version` 共用原 key，修改 `id` 或 `name` 后必须重新申请签发。
+- `app-key.json` 是公开签名文件，可按需随工程版本管理；**平台私钥绝不能提交到仓库或发给开发者**。
+- 平台方每次签发会把公开记录（`appId`、`appName`、`alg`、`keyFile`、`authorizedAt`、`signature`）追加/更新到 `app-key-list.json`（默认平台私钥同目录，同一 `appId+appName` 原地更新），便于集中查看已授权应用。
+- 缺失 `app-key.json` 仍可通过 `ffos-app validate` 与 `make pack`（方便开发期），但上传到
+  ffos 安装时会返回 403 `APP_KEY_INVALID`；ffos 未配置 `app_public_key` 时安装返回 403
+  `APP_KEY_UNCONFIGURED`。
+- 授权只校验安装准入与 `id/name` 绑定，不对包内容签名；持有同 `id/name` 合法 key 的包替换不在本期防护范围。
+
 ## 打包与安装
 
 ```bash
@@ -69,7 +100,7 @@ ffos-app validate .
 ```
 
 把生成的 `.opkg` 上传到 ffos 应用中心安装，安装后访问 `/apps/<id>/`。
-打包自动排除 `.git/`、`node_modules/`、`dist/`、`.ffos-dev/`、`*.opkg`。
+`pack` 会把应用根目录的 `app-key.json` 原样打入包根；打包自动排除 `.git/`、`node_modules/`、`dist/`、`.ffos-dev/`、`*.opkg`。
 
 静态应用（无 `server` 与 `service`）可直接用 `ui/` 目录实现页面：
 
@@ -94,5 +125,7 @@ ffos-app init mystatic --id com.example.static --name "Static App" --kind static
 | `validate` 报 `ui/index.html` 缺失 | 静态应用必须有 `ui/index.html` |
 | `validate` 报 `service.command[0]` 不可执行 | 先执行 `make build`，并保持 `bin/server` 可执行权限 |
 | `pack` 报未构建占位脚本 | 先执行 `make build` |
+| 安装返回 403 `APP_KEY_INVALID` | 应用到平台方申请并签发 `app-key.json`，放到工程根后重新打包；确认 `appId/appName` 与 manifest 一致 |
+| 安装返回 403 `APP_KEY_UNCONFIGURED` | ffos 未配置 `app_public_key`，让平台管理员用 `ffos-app keygen` 生成并写入配置后重启 |
 | 页面样式/脚本/接口 404 | 使用相对路径（`./app.js`、`api/hello`），不要以 `/` 开头 |
 | 上游 502 | 检查 `bin/server` 是否构建成功、日志是否有监听失败 |

@@ -1,0 +1,91 @@
+== 2026-12-22T03:25:02Z TASK-004 focused unit tests ==
+=== RUN   TestInstallRejectsInvalidAppKey
+=== RUN   TestInstallRejectsInvalidAppKey/missing
+=== RUN   TestInstallRejectsInvalidAppKey/malformed_json
+=== RUN   TestInstallRejectsInvalidAppKey/wrong_alg
+=== RUN   TestInstallRejectsInvalidAppKey/wrong_schema
+=== RUN   TestInstallRejectsInvalidAppKey/unknown_field
+=== RUN   TestInstallRejectsInvalidAppKey/bad_signature
+=== RUN   TestInstallRejectsInvalidAppKey/app_id_mismatch
+=== RUN   TestInstallRejectsInvalidAppKey/app_name_mismatch
+--- PASS: TestInstallRejectsInvalidAppKey (0.12s)
+    --- PASS: TestInstallRejectsInvalidAppKey/missing (0.03s)
+    --- PASS: TestInstallRejectsInvalidAppKey/malformed_json (0.01s)
+    --- PASS: TestInstallRejectsInvalidAppKey/wrong_alg (0.01s)
+    --- PASS: TestInstallRejectsInvalidAppKey/wrong_schema (0.01s)
+    --- PASS: TestInstallRejectsInvalidAppKey/unknown_field (0.01s)
+    --- PASS: TestInstallRejectsInvalidAppKey/bad_signature (0.01s)
+    --- PASS: TestInstallRejectsInvalidAppKey/app_id_mismatch (0.01s)
+    --- PASS: TestInstallRejectsInvalidAppKey/app_name_mismatch (0.01s)
+=== RUN   TestInstallWithoutAppPublicKey
+--- PASS: TestInstallWithoutAppPublicKey (0.01s)
+=== RUN   TestSameKeyAcrossVersions
+--- PASS: TestSameKeyAcrossVersions (0.02s)
+=== RUN   TestExistingAppNotRetroactive
+--- PASS: TestExistingAppNotRetroactive (0.02s)
+=== RUN   TestInstallWithAppKey
+--- PASS: TestInstallWithAppKey (0.02s)
+=== RUN   TestAppKeyGenerateSignVerify
+--- PASS: TestAppKeyGenerateSignVerify (0.00s)
+=== RUN   TestVerifyAppKeyRejectsInvalid
+=== RUN   TestVerifyAppKeyRejectsInvalid/wrong_signature
+=== RUN   TestVerifyAppKeyRejectsInvalid/alg
+=== RUN   TestVerifyAppKeyRejectsInvalid/schema
+=== RUN   TestVerifyAppKeyRejectsInvalid/app_id
+=== RUN   TestVerifyAppKeyRejectsInvalid/app_name
+=== RUN   TestVerifyAppKeyRejectsInvalid/wrong_public_key
+=== RUN   TestVerifyAppKeyRejectsInvalid/short_public_key
+--- PASS: TestVerifyAppKeyRejectsInvalid (0.00s)
+    --- PASS: TestVerifyAppKeyRejectsInvalid/wrong_signature (0.00s)
+    --- PASS: TestVerifyAppKeyRejectsInvalid/alg (0.00s)
+    --- PASS: TestVerifyAppKeyRejectsInvalid/schema (0.00s)
+    --- PASS: TestVerifyAppKeyRejectsInvalid/app_id (0.00s)
+    --- PASS: TestVerifyAppKeyRejectsInvalid/app_name (0.00s)
+    --- PASS: TestVerifyAppKeyRejectsInvalid/wrong_public_key (0.00s)
+    --- PASS: TestVerifyAppKeyRejectsInvalid/short_public_key (0.00s)
+=== RUN   TestVerifyAppKeyDir
+--- PASS: TestVerifyAppKeyDir (0.00s)
+PASS
+ok  	ffos/internal/apps	0.192s
+=== RUN   TestAppPublicKeyValidation
+--- PASS: TestAppPublicKeyValidation (0.00s)
+PASS
+ok  	ffos/internal/config	0.002s
+=== RUN   TestValidateDirAppKey
+--- PASS: TestValidateDirAppKey (0.00s)
+=== RUN   TestPackIncludesAppKey
+--- PASS: TestPackIncludesAppKey (0.00s)
+PASS
+ok  	ffos/internal/appdev	0.007s
+=== RUN   TestVersionCommand
+--- PASS: TestVersionCommand (0.00s)
+=== RUN   TestCLIInitValidatePack
+--- PASS: TestCLIInitValidatePack (0.00s)
+=== RUN   TestCLIValidateErrors
+--- PASS: TestCLIValidateErrors (0.00s)
+=== RUN   TestCLIInitStatic
+--- PASS: TestCLIInitStatic (0.00s)
+=== RUN   TestCLIKeygenSignValidatePack
+--- PASS: TestCLIKeygenSignValidatePack (0.00s)
+PASS
+ok  	ffos/cmd/ffos-app	(cached)
+=== RUN   TestInstallRequiresAppKey
+=== RUN   TestInstallRequiresAppKey/missing_key
+=== RUN   TestInstallRequiresAppKey/malformed_key
+=== RUN   TestInstallRequiresAppKey/unknown_field
+=== RUN   TestInstallRequiresAppKey/wrong_alg
+=== RUN   TestInstallRequiresAppKey/bad_signature
+=== RUN   TestInstallRequiresAppKey/id_mismatch
+=== RUN   TestInstallRequiresAppKey/name_mismatch
+--- PASS: TestInstallRequiresAppKey (0.07s)
+    --- PASS: TestInstallRequiresAppKey/missing_key (0.00s)
+    --- PASS: TestInstallRequiresAppKey/malformed_key (0.00s)
+    --- PASS: TestInstallRequiresAppKey/unknown_field (0.00s)
+    --- PASS: TestInstallRequiresAppKey/wrong_alg (0.00s)
+    --- PASS: TestInstallRequiresAppKey/bad_signature (0.00s)
+    --- PASS: TestInstallRequiresAppKey/id_mismatch (0.00s)
+    --- PASS: TestInstallRequiresAppKey/name_mismatch (0.00s)
+=== RUN   TestInstallWithoutPublicKey
+--- PASS: TestInstallWithoutPublicKey (0.13s)
+PASS
+ok  	ffos/internal/httpapi	0.215s

@@ -35,7 +35,7 @@ SQLite 数据表（详见设计文档第 8 节）：
 - `metrics_history`：1 分钟聚合指标历史；
 - `audit_logs`、`settings`：审计日志与业务配置。
 
-启动级配置位于 `/etc/ffos/config.toml`；应用数据位于 `/userdata/ff_os/data/apps/<id>/`（`data_root`、`data/apps`、`apps`、`run_dir` 及安装目录 0755 对专用用户可遍历；每个应用数据目录 0700 归属专用用户）。文件管理固定根位于 `<data_root>/files`（0755 root:root，自动创建），不暴露 `data/` 与 `apps/`；`/api/v1/file-roots` 仅保留管理员只读查询与用户授权，不再提供新增/修改/删除任意路径根接口。
+启动级配置位于 `/etc/ffos/config.toml`（含应用安装授权校验公钥 `app_public_key`）；应用数据位于 `/userdata/ff_os/data/apps/<id>/`（`data_root`、`data/apps`、`apps`、`run_dir` 及安装目录 0755 对专用用户可遍历；每个应用数据目录 0700 归属专用用户）。文件管理固定根位于 `<data_root>/files`（0755 root:root，自动创建），不暴露 `data/` 与 `apps/`；`/api/v1/file-roots` 仅保留管理员只读查询与用户授权，不再提供新增/修改/删除任意路径根接口。
 
 ## 流程
 
@@ -43,7 +43,7 @@ SQLite 数据表（详见设计文档第 8 节）：
 - 文件浏览、上传（流式临时文件 + 原子重命名）、下载（Range）；
 - 设备信息读取、存储挂载/卸载、网络配置（仅 admin）；
 - 指标 2 秒采样 → WebSocket 推送；1 分钟聚合写 SQLite；
-- 应用包安装 → 校验 manifest → 解压 → 创建专用用户与目录 → 生成 systemd 单元 → 启动 → 注册桌面入口；点击入口经 `/apps/<id>/` 网关加载。
+- 应用包安装 → 校验 manifest → 解压 → 校验 `app-key.json` 授权（Ed25519 离线验签 + `id/name` 绑定，失败 403 且无副作用）→ 创建专用用户与目录 → 生成 systemd 单元 → 启动 → 注册桌面入口；点击入口经 `/apps/<id>/` 网关加载。
 
 详细流程与异常处理见设计文档第 6 节。
 
@@ -59,6 +59,7 @@ SQLite 数据表（详见设计文档第 8 节）：
 - 集成测试：登录与权限、文件 CRUD/上传下载/搜索、设备信息与 loop 挂载、WebSocket 指标与历史、应用安装/生命周期/网关代理、示例应用与宿主协议、服务重启。
 - 资源验收：二进制大小、空闲/峰值 RSS、数据目录上限。
 - 用例文档见 `详细设计/测试设计/用例/ffos.md`。
+- 应用安装授权：Ed25519 离线验签与 `app-key.json` 绑定由 `app-auth` 模块实现，覆盖配置校验、缺失/无效/未配置公钥 403、无安装副作用、版本共用 key 与不追溯存量应用（`internal/apps/appkey*_test.go`、`internal/httpapi/appkey_handlers_test.go`、`internal/config/config_test.go`）。
 - 文件管理安全：固定根 `<data_root>/files`、路径与符号链接逃逸拒绝、普通用户默认无文件权限仅管理员可按用户授予 `rw`/`ro`、历史任意根清理与接口不可用均有 Go 回归测试（`internal/files/service_test.go`、`internal/httpapi/files_handlers_test.go`）与前端测试（`FilesView.test.ts`、`SettingsView.test.ts`）。
 
 ## 修改日志
@@ -69,6 +70,7 @@ SQLite 数据表（详见设计文档第 8 节）：
 | 2026-12-21 | v0.2 | TASK-001 第一版实现完成；补充应用开发接口交付位置、测试入口（`tests/integration/run.sh`、`tests/qemu/run.sh`、`scripts/measure-resources.sh`）与部署文档 `docs/deploy.md` |
 | 2026-12-21 | v0.3 | 最终代码审查修复：服务应用运行目录权限/卸载删用户/回滚保留数据、符号链接操作、权限审计与限流、流式上传、监控设置热更新与历史多标签曲线、设置/授权界面完善、systemd 转义与 manifest 对齐等 |
 | 2026-12-22 | v0.4 | 文件管理安全收敛（D-008）：固定根改为 `<data_root>/files`，移除任意路径根增改删接口；普通用户默认无文件权限；启动自动创建目录并清理历史任意根；前端设置页只读展示、文件页空状态提示 |
+| 2026-12-22 | v0.6 | TASK-004：应用安装增加平台 Ed25519 授权 key 校验（`app_public_key` 配置、`app-key.json` 绑定与 403 错误），安装失败无副作用；补充授权测试与文档 |
 | 2026-12-22 | v0.5 | 全局品牌重命名：执行程序 `ffos`/`ffos-app`、模块 `ffos`、环境变量 `FFOS_*`、身份头 `X-Ffos-*`、Host Bridge `ffos:*`、systemd/专用用户前缀 `ffos-app-`、数据库 `ffos.db` 与全部设计/需求/测试/部署文档统一更新 |
 
 ## 应用开发接口交付位置

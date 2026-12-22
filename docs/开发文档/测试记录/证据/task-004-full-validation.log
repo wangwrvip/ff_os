@@ -1,0 +1,111 @@
+== 2026-12-22T03:25:04Z TASK-004 full validation ==
+$ gofmt -l internal cmd
+$ go vet ./...
+$ go test ./...
+?   	ffos/cmd/ffos	[no test files]
+ok  	ffos/cmd/ffos-app	0.010s
+?   	ffos/examples/apps/service-demo/server	[no test files]
+ok  	ffos/internal/appdev	1.179s
+ok  	ffos/internal/apps	0.541s
+ok  	ffos/internal/audit	0.049s
+ok  	ffos/internal/auth	0.172s
+ok  	ffos/internal/config	0.003s
+ok  	ffos/internal/files	0.197s
+ok  	ffos/internal/gateway	0.212s
+ok  	ffos/internal/httpapi	2.974s
+ok  	ffos/internal/metrics	0.139s
+?   	ffos/internal/platform	[no test files]
+ok  	ffos/internal/platform/ubuntu	0.007s
+ok  	ffos/internal/store	0.086s
+?   	ffos/web	[no test files]
+$ make web-test
+npm --prefix web test
+
+> ffos-web@0.1.0 test
+> vitest run
+
+
+ RUN  v1.6.1 /home/wangwenrong/work/wangwrtest/ffos/web
+
+ ✓ src/api/ws.test.ts  (2 tests) 14ms
+ ✓ src/api/client.test.ts  (2 tests) 9ms
+ ✓ src/stores/apps.test.ts  (6 tests) 22ms
+ ✓ src/wm/windowStore.test.ts  (7 tests) 15ms
+ ✓ src/stores/metrics.test.ts  (3 tests) 10ms
+ ✓ src/wm/protocol.test.ts  (5 tests) 21ms
+ ✓ src/stores/auth.test.ts  (3 tests) 19ms
+ ✓ src/views/LoginView.test.ts  (1 test) 86ms
+ ✓ src/views/MetricsView.test.ts  (4 tests) 159ms
+ ✓ src/views/SettingsView.test.ts  (9 tests) 376ms
+ ✓ src/views/FilesView.test.ts  (9 tests) 342ms
+ ✓ src/views/DeviceView.test.ts  (7 tests) 348ms
+ ✓ src/views/AppsView.test.ts  (7 tests) 243ms
+ ✓ src/apps/registry.test.ts  (1 test) 4ms
+ ✓ src/shell/DesktopShell.test.ts  (5 tests) 224ms
+
+ Test Files  15 passed (15)
+      Tests  71 passed (71)
+   Start at  11:25:09
+   Duration  2.99s (transform 4.27s, setup 384ms, collect 9.72s, tests 1.89s, environment 12.66s, prepare 3.05s)
+
+$ make build
+npm --prefix web run build
+
+> ffos-web@0.1.0 build
+> vue-tsc --noEmit && vite build
+
+vite v5.4.21 building for production...
+transforming...
+✓ 92 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.39 kB │ gzip:  0.27 kB
+dist/assets/index-CKQdjUGb.css   23.60 kB │ gzip:  4.37 kB
+dist/assets/index-D9sBn-8s.js   224.53 kB │ gzip: 86.06 kB
+✓ built in 1.50s
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=dev" -o build/ffos ./cmd/ffos
+$ make ffos-app
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=dev" -o build/ffos-app ./cmd/ffos-app
+$ bash tests/pack_app_test.sh
+已生成应用包：/tmp/tmp.BSMmfI8GoZ/static.opkg
+pack_app_test: PASS
+$ (cd apps/ssh-terminal && make test)
+CGO_ENABLED=0 go test ./...
+ok  	example.com/ffos-ssh-terminal/server	0.608s
+TAP version 13
+# Subtest: 独立渲染并发送 Host Bridge context（顶层字段）
+ok 1 - 独立渲染并发送 Host Bridge context（顶层字段）
+  ---
+  duration_ms: 3.937726
+  ...
+# Subtest: 收到宿主 ffos:context 后展示用户信息
+ok 2 - 收到宿主 ffos:context 后展示用户信息
+  ---
+  duration_ms: 1.308307
+  ...
+# Subtest: 连接流程：WebSocket 子路径、主机密钥确认、ready/title/notify、输入输出与断开
+ok 3 - 连接流程：WebSocket 子路径、主机密钥确认、ready/title/notify、输入输出与断开
+  ---
+  duration_ms: 3.254979
+  ...
+# Subtest: 拒绝主机密钥会发送 accept=false
+ok 4 - 拒绝主机密钥会发送 accept=false
+  ---
+  duration_ms: 1.766202
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 141.005094
+$ python3 tools/doc_kit/doc_lint.py
+汇总：0 error，0 warning，0 条被基线抑制
+$ python3 tools/doc_kit/doc_flow.py check
+[warning] duplicate-task：任务列表/index.md 任务导航表里编号 1、2、3、4 重复，已保留第一行
+[warning] modules： 尚未配置 flow.modules，模块设计检查跳过
+[warning] unmapped：app-template/README.md, apps/ssh-terminal/README.md, cmd/ffos-app/main.go, cmd/ffos-app/main_test.go, cmd/ffos/main.go 有 25 个改动路径没有模块映射
+检查通过（提醒项见上）。
