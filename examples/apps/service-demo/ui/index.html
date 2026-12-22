@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>服务示例</title>
+  <style>
+    body { margin: 0; padding: 24px; font-family: system-ui, sans-serif; background: #f0fdfa; color: #134e4a; }
+    pre { padding: 12px; border-radius: 8px; background: #134e4a; color: #ccfbf1; overflow: auto; }
+  </style>
+</head>
+<body>
+  <h1>服务示例应用</h1>
+  <p id="user">加载中…</p>
+  <pre id="api">请求 /api/hello 中…</pre>
+  <script>
+    // 使用相对路径请求服务接口，确保应用可挂在 /apps/<id>/ 子路径下。
+    fetch('api/hello')
+      .then(function (resp) { return resp.json(); })
+      .then(function (data) {
+        document.getElementById('user').textContent = '当前用户：' + data.user;
+        document.getElementById('api').textContent = JSON.stringify(data, null, 2);
+      })
+      .catch(function (err) {
+        document.getElementById('api').textContent = '请求失败：' + err;
+      });
+  </script>
+</body>
+</html>
