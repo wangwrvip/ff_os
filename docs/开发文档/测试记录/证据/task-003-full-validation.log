@@ -1,0 +1,57 @@
+$ make test
+CGO_ENABLED=0 go test ./...
+?   	osdir/cmd/osdir	[no test files]
+ok  	osdir/cmd/osdir-app	0.004s
+?   	osdir/examples/apps/service-demo/server	[no test files]
+ok  	osdir/internal/appdev	1.036s
+ok  	osdir/internal/apps	(cached)
+ok  	osdir/internal/audit	(cached)
+ok  	osdir/internal/auth	(cached)
+ok  	osdir/internal/config	(cached)
+ok  	osdir/internal/files	(cached)
+ok  	osdir/internal/gateway	(cached)
+ok  	osdir/internal/httpapi	(cached)
+ok  	osdir/internal/metrics	(cached)
+?   	osdir/internal/platform	[no test files]
+ok  	osdir/internal/platform/ubuntu	(cached)
+ok  	osdir/internal/store	(cached)
+?   	osdir/web	[no test files]
+make_test_rc=0
+
+$ make osdir-app
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=dev" -o build/osdir-app ./cmd/osdir-app
+make_osdir_app_rc=0
+
+$ go vet ./...
+vet_rc=0
+
+$ gofmt -l internal cmd
+gofmt_done
+
+$ make web-test
+
+
+ RUN  v1.6.1 /home/wangwenrong/work/wangwrtest/osdir/web
+
+ ✓ src/api/ws.test.ts  (2 tests) 19ms
+ ✓ src/api/client.test.ts  (2 tests) 11ms
+ ✓ src/stores/apps.test.ts  (6 tests) 14ms
+ ✓ src/wm/windowStore.test.ts  (7 tests) 15ms
+ ✓ src/stores/metrics.test.ts  (3 tests) 9ms
+ ✓ src/stores/auth.test.ts  (3 tests) 12ms
+ ✓ src/wm/protocol.test.ts  (5 tests) 15ms
+ ✓ src/views/LoginView.test.ts  (1 test) 88ms
+ ✓ src/views/MetricsView.test.ts  (4 tests) 106ms
+ ✓ src/views/SettingsView.test.ts  (9 tests) 398ms
+ ✓ src/views/FilesView.test.ts  (8 tests) 310ms
+ ✓ src/views/DeviceView.test.ts  (7 tests) 343ms
+ ✓ src/views/AppsView.test.ts  (7 tests) 246ms
+ ✓ src/apps/registry.test.ts  (1 test) 4ms
+ ✓ src/shell/DesktopShell.test.ts  (5 tests) 227ms
+
+ Test Files  15 passed (15)
+      Tests  70 passed (70)
+   Start at  08:46:47
+   Duration  3.02s (transform 4.41s, setup 563ms, collect 10.26s, tests 1.82s, environment 12.88s, prepare 2.97s)
+
+web_test_rc=0

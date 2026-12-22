@@ -1,0 +1,27 @@
+$ go test -v ./internal/appdev ./cmd/osdir-app
+=== RUN   TestValidateDir
+--- PASS: TestValidateDir (0.00s)
+=== RUN   TestInitProject
+--- PASS: TestInitProject (0.04s)
+=== RUN   TestPack
+--- PASS: TestPack (0.00s)
+=== RUN   TestDevStatic
+--- PASS: TestDevStatic (0.00s)
+=== RUN   TestDevServiceProxy
+--- PASS: TestDevServiceProxy (0.06s)
+=== RUN   TestAppTemplateStandaloneBuild
+--- PASS: TestAppTemplateStandaloneBuild (0.97s)
+=== RUN   TestTemplateDirValid
+--- PASS: TestTemplateDirValid (0.00s)
+PASS
+ok  	osdir/internal/appdev	1.081s
+=== RUN   TestVersionCommand
+--- PASS: TestVersionCommand (0.00s)
+=== RUN   TestCLIInitValidatePack
+--- PASS: TestCLIInitValidatePack (0.00s)
+=== RUN   TestCLIValidateErrors
+--- PASS: TestCLIValidateErrors (0.04s)
+=== RUN   TestCLIInitStatic
+--- PASS: TestCLIInitStatic (0.00s)
+PASS
+ok  	osdir/cmd/osdir-app	0.042s

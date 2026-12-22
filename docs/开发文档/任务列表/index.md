@@ -3,7 +3,7 @@
 | 属性 | 值 |
 | --- | --- |
 | 当前版本 | 未定 |
-| 更新日期 | 2026-12-21 |
+| 更新日期 | 2026-12-22 |
 
 ## 命名与证据目录
 
@@ -28,6 +28,8 @@
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | TASK-<序号> | <任务标题> | REQ-001 / — | <设计路径> | <用例路径> | <审核路径> | <模块> | <待开始 / 进行中 / 已完成> | tweak / native / full / hotfix | <计划路径> / — |
 | TASK-001 | 实现 osdir Web 管理桌面第一版 | 需求分析/REQ-001-osdir-web-desktop.md | 详细设计/osdir/README.md | 详细设计/测试设计/用例/osdir.md | — | osdir | 已完成（QEMU/root 验收待环境） | full | [任务列表/plans/TASK-001.md](plans/TASK-001.md) |
+| TASK-002 | 实现 SSH 终端应用（应用包） | 需求分析/REQ-002-ssh-terminal-app.md | 详细设计/ssh-app/README.md | 详细设计/测试设计/用例/ssh-app.md | — | ssh-app | 待开始 | full | [任务列表/plans/TASK-002.md](plans/TASK-002.md) |
+| TASK-003 | 独立应用工程模板与 osdir-app 开发 CLI | 需求分析/REQ-003-app-sdk-template.md | 详细设计/app-sdk/README.md | 详细设计/测试设计/用例/app-sdk.md | — | app-sdk | 已完成（AC-7 待 TASK-002 验收） | full | [任务列表/plans/TASK-003.md](plans/TASK-003.md) |
 
 关联列写相对文档根的纯文本路径；没有的写 `—`。若用 Markdown 链接，链接按本文件所在目录解析，用 `../` 指回文档根。纯重构 / 杂务的需求列写 `—`。
 
@@ -36,15 +38,21 @@
 | 编号 | 标题 | 状态 | 文档 |
 | --- | --- | --- | --- |
 | TASK-001 | 实现 osdir Web 管理桌面第一版 | 已完成（QEMU/root 验收待环境） | [任务列表/plans/TASK-001.md](plans/TASK-001.md) |
+| TASK-002 | 实现 SSH 终端应用（应用包） | 待开始 | [任务列表/plans/TASK-002.md](plans/TASK-002.md) |
+| TASK-003 | 独立应用工程模板与 osdir-app 开发 CLI | 已完成（AC-7 待 TASK-002 验收） | [任务列表/plans/TASK-003.md](plans/TASK-003.md) |
 
 ### 按模块
 
 | 模块 | 编号 | 标题 | 状态 |
 | --- | --- | --- | --- |
 | osdir | TASK-001 | 实现 osdir Web 管理桌面第一版 | 已完成（QEMU/root 验收待环境） |
+| ssh-app | TASK-002 | 实现 SSH 终端应用（应用包） | 待开始 |
+| app-sdk | TASK-003 | 独立应用工程模板与 osdir-app 开发 CLI | 已完成（AC-7 待 TASK-002 验收） |
 
 ### 按阶段
 
 | 阶段 | 编号 | 标题 | 状态 |
 | --- | --- | --- | --- |
 | 实现 | TASK-001 | 实现 osdir Web 管理桌面第一版 | 已完成（QEMU/root 验收待环境） |
+| 实现 | TASK-002 | 实现 SSH 终端应用（应用包） | 待开始 |
+| 实现 | TASK-003 | 独立应用工程模板与 osdir-app 开发 CLI | 已完成（AC-7 待 TASK-002 验收） |

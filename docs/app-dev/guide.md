@@ -16,7 +16,7 @@ myapp.opkg（tar.gz）
 ```
 
 - **纯静态应用**：`manifest.json` 中不写 `service`，osdir 把 `ui/` 作为静态站点托管在 `/apps/<id>/`，要求存在 `ui/index.html`。
-- **带服务应用**：声明 `service`，osdir 生成 systemd 单元 `osdir-app-<id>.service`，用专用非特权系统用户（`osdir-app-<id 前缀 15 位>-<sha256 前 6 位>`，总长不超过 32 字符）在安装目录 `/opt/osdir/apps/<id>/` 下启动 `service.command`，并把 `/apps/<id>/*` 反向代理到应用上游。
+- **带服务应用**：声明 `service`，osdir 生成 systemd 单元 `osdir-app-<id>.service`，用专用非特权系统用户（`osdir-app-<id 前缀 15 位>-<sha256 前 6 位>`，总长不超过 32 字符）在安装目录 `/userdata/ff_os/apps/<id>/` 下启动 `service.command`，并把 `/apps/<id>/*` 反向代理到应用上游。
 - 应用包不得要求 root 运行；第一版不支持特权应用。
 
 ## 2. manifest.json 字段
@@ -69,7 +69,7 @@ myapp.opkg（tar.gz）
 | `OSDIR_APP_DATA_DIR` | 应用持久化数据目录（专用用户可写）。 |
 | `OSDIR_APP_CONFIG_DIR` | 应用配置目录。 |
 | `OSDIR_APP_PORT` | `upstream.kind: "tcp"` 时分配的 `127.0.0.1` 端口。 |
-| `OSDIR_APP_SOCKET` | `upstream.kind: "unix"` 时监听的 Unix socket 路径（`/run/osdir/apps/<id>/app.sock`）。 |
+| `OSDIR_APP_SOCKET` | `upstream.kind: "unix"` 时监听的 Unix socket 路径（`/run/ff_os/apps/<id>/app.sock`）。 |
 
 应用必须只监听 `OSDIR_APP_SOCKET` 的 Unix socket，或 `127.0.0.1:${OSDIR_APP_PORT}`；不要监听公网地址，浏览器只能经 osdir 网关访问。
 
@@ -89,7 +89,7 @@ myapp.opkg（tar.gz）
 
 - 日志：`journalctl -u osdir-app-<id>`，应用中心“日志”按钮查看最近行（上限 500 行），请把日志输出到 stdout/stderr。
 - 启停/重启/自启由应用中心或 systemd 管理；应用进程崩溃后 systemd 按 `Restart=on-failure` 重启。
-- 应用数据默认保存在 `OSDIR_APP_DATA_DIR`；卸载时默认保留，管理员可选择同时删除。
+- 应用数据默认保存在 `OSDIR_APP_DATA_DIR`（`/userdata/ff_os/data/apps/<id>/`）；卸载时默认保留，管理员可选择同时删除。
 
 ## 4. 桌面宿主集成（Host Bridge）
 
@@ -171,6 +171,13 @@ window.parent.postMessage(
 - 页面通过相对路径 `fetch('api/hello')` 访问接口，自动适配 `/apps/<id>/` 子路径。
 
 本地开发时可在应用目录直接运行（未设置 `OSDIR_APP_SOCKET` 时示例默认监听 `127.0.0.1:8080` 或 `OSDIR_APP_PORT`），并用代理模拟网关注入身份头——**此方式仅用于本地开发，生产环境由 osdir 网关注入**。
+
+### 5.3 独立工程与 osdir-app CLI
+
+在 osdir 仓库外开发应用，可复制根目录的 [`app-template/`](../../app-template/README.md) 或运行
+`osdir-app init <dir> --id <id> --name <name> [--kind service|static]` 生成独立工程；
+使用 `osdir-app validate`、`osdir-app pack` 与 `osdir-app dev` 完成校验、打包和本地网关代理调试。
+完整说明见 [独立应用工程与 osdir-app CLI](independent-project.md)。
 
 ## 6. 打包、安装与调试
 

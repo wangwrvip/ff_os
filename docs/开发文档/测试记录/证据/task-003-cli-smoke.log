@@ -1,0 +1,53 @@
+$ ./build/osdir-app version
+osdir-app dev
+rc=0
+$ file build/osdir-app
+build/osdir-app: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, BuildID[sha1]=b5fcac77b8d210ba70449d5227d066e5da1cb0f9, stripped
+$ ./build/osdir-app init build/task-003-verify/app --id com.example.cli --name "CLI Demo" --kind service
+已初始化应用工程：build/task-003-verify/app（id=com.example.cli, kind=service）
+$ ./build/osdir-app validate build/task-003-verify/app
+校验通过：com.example.cli@0.1.0（service）
+$ (cd build/task-003-verify/app && make test && make build && make pack)
+CGO_ENABLED=0 go test ./...
+ok  	example.com/com-example-cli/server	(cached)
+mkdir -p bin
+CGO_ENABLED=0 go build -trimpath -o bin/server ./server
+mkdir -p bin
+CGO_ENABLED=0 go build -trimpath -o bin/server ./server
+mkdir -p dist
+./scripts/pack-app.sh . dist/com.example.cli.opkg
+已生成应用包：dist/com.example.cli.opkg
+$ tar -tzf build/task-003-verify/app/dist/com.example.cli.opkg
+bin/
+bin/server
+.gitignore
+go.mod
+icon.svg
+Makefile
+manifest.json
+README.md
+scripts/
+scripts/pack-app.sh
+server/
+server/main.go
+server/main_test.go
+ui/
+ui/app.js
+ui/index.html
+$ ./build/osdir-app init build/task-003-verify/static --id com.example.staticcli --name "Static CLI" --kind static
+已初始化应用工程：build/task-003-verify/static（id=com.example.staticcli, kind=static）
+$ ./build/osdir-app validate build/task-003-verify/static
+校验通过：com.example.staticcli@0.1.0（static）
+$ ./build/osdir-app pack build/task-003-verify/static build/task-003-verify/static.opkg
+已生成应用包：build/task-003-verify/static.opkg
+--- static dev ---
+GET /apps/com.example.staticcli/ -> 200
+GET /apps/com.example.staticcli/some/route -> 200
+osdir-app dev: http://127.0.0.1:18123/apps/com.example.staticcli/ (Ctrl-C 退出)
+--- service dev ---
+X-Osdir-User=evil + Cookie 注入测试响应：
+{"appId":"com.example.cli","message":"hello from osdir app","path":"/api/hello","prefix":"/apps/com.example.cli","query":"","role":"admin","user":"dev","userId":"1"}
+
+2026/12/22 08:47:01 osdir app listening on /home/wangwenrong/work/wangwrtest/osdir/build/task-003-verify/app/.osdir-dev/run/app.sock
+osdir-app dev: http://127.0.0.1:18124/apps/com.example.cli/ (Ctrl-C 退出)
+socket cleaned

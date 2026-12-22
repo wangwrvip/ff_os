@@ -22,6 +22,8 @@
 | --- | --- | --- |
 | <模块名> | <用例文档路径> | <未开始 / 编写中 / 已通过> |
 | osdir | [用例/osdir.md](用例/osdir.md) | 未开始 |
+| ssh-app | [用例/ssh-app.md](用例/ssh-app.md) | 未开始 |
+| app-sdk | [用例/app-sdk.md](用例/app-sdk.md) | 已通过（TC-APPSDK-010 待 TASK-002） |
 
 新增模块时按下面的写法补一行：
 

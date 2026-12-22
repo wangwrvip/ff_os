@@ -1,0 +1,5 @@
+bin/*
+!bin/server
+dist/
+.osdir-dev/
+*.opkg

@@ -2,7 +2,7 @@ VERSION ?= dev
 GO ?= go
 LDFLAGS = -s -w -X main.version=$(VERSION)
 
-.PHONY: build build-linux-amd64 build-linux-arm64 test vet web-install web-build web-test examples test-integration measure
+.PHONY: build osdir-app build-linux-amd64 build-linux-arm64 test vet web-install web-build web-test examples test-integration measure
 
 # 安装前端依赖（Node 18 兼容）。
 web-install:
@@ -19,6 +19,11 @@ web-test:
 # 本机构建（先构建前端再内嵌进二进制）。
 build: web-build
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o build/osdir ./cmd/osdir
+
+# 构建独立应用开发 CLI（静态二进制，可脱离 osdir 源码树分发）。
+
+osdir-app:
+	CGO_ENABLED=0 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o build/osdir-app ./cmd/osdir-app
 
 # 交叉编译 Linux amd64 静态二进制。
 build-linux-amd64: web-build
