@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "task": 1,
+  "task_doc": "任务列表/index.md",
+  "name": "实现 osdir Web 管理桌面第一版",
+  "title": "实现 osdir Web 管理桌面第一版",
+  "started_at": "2026-12-21T08:56:57Z",
+  "start_date": "2026-12-21",
+  "base_ref": null,
+  "language": "zh"
+}

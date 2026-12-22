@@ -1,0 +1,5 @@
+错误：缺少 qemu-system-x86_64（安装 qemu-system-x86 或 qemu-system-arm）
+错误：缺少 qemu-img（安装 qemu-utils）
+错误：缺少 cloud-localds（安装 cloud-image-utils）
+安装提示：apt-get install -y qemu-system-x86 qemu-utils cloud-image-utils；arm64 另需 qemu-system-arm qemu-efi-aarch64
+qemu_exit=2
