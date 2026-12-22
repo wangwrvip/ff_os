@@ -1,0 +1,10 @@
+# osdir 启动级配置；业务配置保存在 SQLite（/var/lib/osdir/osdir.db）。
+# 监听地址（host:port）。
+listen_addr = "0.0.0.0:8080"
+# 数据目录（SQLite、setup-token、应用数据等）。
+data_dir = "/var/lib/osdir"
+# 日志级别：debug / info / warn / error。
+log_level = "info"
+# 启用 TLS 时同时设置证书与私钥路径（必须成对出现）。
+# tls_cert = "/etc/osdir/cert.pem"
+# tls_key = "/etc/osdir/key.pem"
