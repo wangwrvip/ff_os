@@ -110,7 +110,7 @@ func NewServer(db *sql.DB, cfg config.Config, opts ...ServerOption) *Server {
 		now:       time.Now,
 		platform:  ubuntu.New(ubuntu.Options{}),
 		files:     files.NewService(db, dataRoot),
-		appsMgr:   apps.NewManager(apps.ManagerOptions{DB: db, DataDir: cfg.DataDir, AppsDir: cfg.AppsDir, RunDir: cfg.RunDir}),
+		appsMgr:   apps.NewManager(apps.ManagerOptions{DB: db, DataDir: cfg.DataDir, AppsDir: cfg.AppsDir, RunDir: cfg.RunDir, AppPublicKey: cfg.AppPublicKey}),
 		collector: metrics.NewCollector(metrics.Options{}),
 		history:   metrics.NewHistory(db, 7*24*time.Hour, time.Now),
 		hub:       metrics.NewHub(),

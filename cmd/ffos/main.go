@@ -119,7 +119,7 @@ func runServe(cfg config.Config, stderr io.Writer) int {
 
 	// 应用管理器默认使用配置派生的路径（<data_root>/apps、<run_dir>、/etc/systemd/system）；
 	// 允许通过环境变量覆盖以便集成测试/本地开发在非 root 环境隔离运行（不影响生产默认值）。
-	managerOpts := apps.ManagerOptions{DB: db, DataDir: cfg.DataDir, AppsDir: cfg.AppsDir, RunDir: cfg.RunDir}
+	managerOpts := apps.ManagerOptions{DB: db, DataDir: cfg.DataDir, AppsDir: cfg.AppsDir, RunDir: cfg.RunDir, AppPublicKey: cfg.AppPublicKey}
 	if v := os.Getenv("FFOS_APPS_DIR"); v != "" {
 		managerOpts.AppsDir = v
 	}

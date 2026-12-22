@@ -3,7 +3,10 @@ package apps
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"database/sql"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -14,6 +17,36 @@ import (
 
 	"ffos/internal/store"
 )
+
+// testAppKeyPrivateKey 是所有 apps 单元测试共用的确定性 Ed25519 测试私钥；
+// 它不是平台真实私钥，仅用于生成可验证的测试应用包。
+func testAppKeyPrivateKey() ed25519.PrivateKey {
+	seed := bytes.Repeat([]byte{0x42}, ed25519.SeedSize)
+	return ed25519.NewKeyFromSeed(seed)
+}
+
+// testAppPublicKeyBase64 返回与 testAppKeyPrivateKey 配对的 Base64 公钥。
+func testAppPublicKeyBase64() string {
+	return base64.StdEncoding.EncodeToString(testAppKeyPrivateKey().Public().(ed25519.PublicKey))
+}
+
+// testSignedAppKeyJSON 为指定 manifest 生成测试用 app-key.json。
+func testSignedAppKeyJSON(t *testing.T, manifestJSON string) string {
+	t.Helper()
+	manifest, err := ParseManifest([]byte(manifestJSON))
+	if err != nil {
+		t.Fatalf("ParseManifest: %v", err)
+	}
+	key, err := SignAppKey(testAppKeyPrivateKey(), manifest)
+	if err != nil {
+		t.Fatalf("SignAppKey: %v", err)
+	}
+	data, err := json.Marshal(key)
+	if err != nil {
+		t.Fatalf("marshal app key: %v", err)
+	}
+	return string(data)
+}
 
 // fakeLifecycle 记录生命周期方法调用，可配置返回值与失败方法。
 type fakeLifecycle struct {
@@ -157,14 +190,15 @@ func newManagerTestEnv(t *testing.T) *managerTestEnv {
 	env.lc = &fakeLifecycle{active: true}
 	env.runner = &fakeRunner{}
 	env.manager = NewManager(ManagerOptions{
-		DB:        db,
-		AppsDir:   env.appsDir,
-		DataDir:   env.dataDir,
-		RunDir:    env.runDir,
-		UnitDir:   env.unitDir,
-		Lifecycle: env.lc,
-		Runner:    env.runner,
-		Now:       func() time.Time { return time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC) },
+		DB:           db,
+		AppsDir:      env.appsDir,
+		DataDir:      env.dataDir,
+		RunDir:       env.runDir,
+		UnitDir:      env.unitDir,
+		AppPublicKey: testAppPublicKeyBase64(),
+		Lifecycle:    env.lc,
+		Runner:       env.runner,
+		Now:          func() time.Time { return time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC) },
 	})
 	return env
 }
@@ -186,6 +220,7 @@ func serviceAppPkg(t *testing.T) *bytes.Buffer {
 	return buildPackage(t, []tarMember{
 		{name: "manifest.json", body: serviceManifestJSON},
 		{name: "bin/app", mode: 0o755, body: "#!/bin/sh\n"},
+		{name: AppKeyFileName, body: testSignedAppKeyJSON(t, serviceManifestJSON)},
 	})
 }
 
@@ -196,6 +231,7 @@ func staticAppPkg(t *testing.T) *bytes.Buffer {
 		{name: "manifest.json", body: staticManifestJSON},
 		{name: "icon.svg", body: "<svg/>"},
 		{name: "ui/index.html", body: "<h1>hi</h1>"},
+		{name: AppKeyFileName, body: testSignedAppKeyJSON(t, staticManifestJSON)},
 	})
 }
 

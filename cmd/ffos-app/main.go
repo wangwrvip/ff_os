@@ -1,20 +1,26 @@
 // Command ffos-app 是 ffos 独立应用开发 CLI：
-// version / init / validate / pack / dev 子命令。
+// version / init / validate / pack / dev / keygen / sign 子命令。
+// keygen/sign 供平台方离线生成应用授权密钥并签发 app-key.json；
 // 仅作为开发机工具使用，运行时接口契约与 ffos 保持一致。
 package main
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"ffos/internal/appdev"
+	"ffos/internal/apps"
 )
 
 // version 由构建时 -ldflags "-X main.version=..." 注入，默认 dev。
@@ -27,6 +33,9 @@ const usageText = `用法：
   ffos-app validate <app-dir>
   ffos-app pack <app-dir> <output.opkg>
   ffos-app dev <app-dir> [--listen 127.0.0.1:18090] [--user dev] [--role admin] [--no-browser]
+  ffos-app keygen --private <platform.key> --public <platform.pub>
+  ffos-app sign --key <platform.key> --id <app-id> --name <display-name> [--out app-key.json] [--list app-key-list.json]
+  ffos-app sign --key <platform.key> --manifest <manifest.json> [--out app-key.json] [--list app-key-list.json]
 `
 
 // main 是 CLI 入口：运行子命令并以返回码退出。
@@ -60,6 +69,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runPack(args[1:], stdout, stderr)
 	case "dev":
 		return runDev(args[1:], stdout, stderr)
+	case "keygen":
+		return runKeygen(args[1:], stdout, stderr)
+	case "sign":
+		return runSign(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "ffos-app: 未知子命令 %q\n%s", args[0], usageText)
 		return 2
@@ -222,4 +235,254 @@ func runDev(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// runKeygen 处理 `ffos-app keygen --private <key> --public <pub>`：
+// 生成平台 Ed25519 密钥对，私钥写为 0600 PKCS#8 PEM、公钥写为 0644 Base64 文本，
+// 标准输出仅打印 app_public_key 配置行；拒绝覆盖已存在的密钥文件。
+// 参数 args 为子命令参数（不含子命令名）；stdout/stderr 用于输出。
+// 返回 0 成功，1 业务/IO 失败，2 参数错误。
+func runKeygen(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("keygen", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	privatePath := fs.String("private", "", "平台私钥输出路径（PKCS#8 PEM，0600）")
+	publicPath := fs.String("public", "", "平台公钥输出路径（Base64）")
+	if err := parseInterspersed(fs, args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprint(stdout, usageText)
+			return 0
+		}
+		fmt.Fprintf(stderr, "ffos-app keygen: %v\n", err)
+		return 2
+	}
+	if fs.NArg() != 0 {
+		fmt.Fprintln(stderr, "ffos-app keygen: 不接受位置参数")
+		return 2
+	}
+	if *privatePath == "" || *publicPath == "" {
+		fmt.Fprintln(stderr, "ffos-app keygen: 需要 --private 与 --public 路径")
+		return 2
+	}
+	if *privatePath == *publicPath {
+		fmt.Fprintln(stderr, "ffos-app keygen: --private 与 --public 不能是同一路径")
+		return 2
+	}
+	priv, pub, err := apps.GenerateAppKeyPair()
+	if err != nil {
+		fmt.Fprintf(stderr, "ffos-app keygen: %v\n", err)
+		return 1
+	}
+	pemData, err := apps.EncodeAppPrivateKeyPEM(priv)
+	if err != nil {
+		fmt.Fprintf(stderr, "ffos-app keygen: %v\n", err)
+		return 1
+	}
+	pubB64 := base64.StdEncoding.EncodeToString(pub)
+	// 先创建私钥（O_EXCL 拒绝覆盖），再创建公钥；任一失败清理本次新建文件，避免半成品。
+	if err := writeNewFileExclusive(*privatePath, pemData, 0o600); err != nil {
+		fmt.Fprintf(stderr, "ffos-app keygen: 写入私钥失败: %v\n", err)
+		return 1
+	}
+	if err := writeNewFileExclusive(*publicPath, []byte(pubB64+"\n"), 0o644); err != nil {
+		_ = os.Remove(*privatePath)
+		fmt.Fprintf(stderr, "ffos-app keygen: 写入公钥失败: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "app_public_key = %q\n", pubB64)
+	return 0
+}
+
+// writeNewFileExclusive 以 O_EXCL 创建新文件并写入数据，已存在则报错且不覆盖。
+// 参数 path 为目标路径；data 为写入内容；perm 为期望权限（写入后显式 chmod）。
+// 返回创建/写入/权限设置错误；写入失败时删除本次创建的空/半成品文件。
+func writeNewFileExclusive(path string, data []byte, perm os.FileMode) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+	if err != nil {
+		return err
+	}
+	// 显式 chmod，避免进程 umask 让关键私钥权限比期望更宽/公钥不达预期。
+	if err := f.Chmod(perm); err != nil {
+		f.Close()
+		_ = os.Remove(path)
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		_ = os.Remove(path)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(path)
+		return err
+	}
+	return nil
+}
+
+// runSign 处理平台方应用授权签发：
+//   - 直签：`ffos-app sign --key <priv> --id <app-id> --name <name> [--out app-key.json] [--list <list.json>]`
+//   - 兼容 manifest：`ffos-app sign --key <priv> --manifest <manifest.json> [--out ...] [--list ...]`
+//
+// 无需应用目录即可按 manifest.id/manifest.name 签发 app-key.json，并同时把授权记录追加/更新到
+// 平台授权列表（默认平台私钥同目录 app-key-list.json；--out 默认当前目录 app-key.json）。
+// 参数 args 为子命令参数（不含子命令行名）；stdout/stderr 用于输出。
+// 返回 0 成功，1 业务/IO 失败，2 参数错误。
+func runSign(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("sign", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	keyPath := fs.String("key", "", "平台私钥 PEM 路径（必需）")
+	manifestPath := fs.String("manifest", "", "应用 manifest.json 路径（与 --id/--name 二选一）")
+	appID := fs.String("id", "", "应用 manifest.id（直接填写，无需应用目录）")
+	appName := fs.String("name", "", "应用 manifest.name（逐字节绑定，无需应用目录）")
+	outPath := fs.String("out", defaultAppKeyOutFileName, "授权 key 输出目录（生成 <out>/<appId>/app-key.json，自动建目录；以 .json 结尾时按文件路径；默认当前目录 app-key.json）")
+	listPath := fs.String("list", "", "授权记录列表路径（默认平台私钥同目录 app-key-list.json）")
+	if err := parseInterspersed(fs, args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprint(stdout, usageText)
+			return 0
+		}
+		fmt.Fprintf(stderr, "ffos-app sign: %v\n", err)
+		return 2
+	}
+	if fs.NArg() != 0 {
+		fmt.Fprintln(stderr, "ffos-app sign: 不接受位置参数")
+		return 2
+	}
+	if *keyPath == "" {
+		fmt.Fprintln(stderr, "ffos-app sign: 需要 --key 平台私钥路径")
+		return 2
+	}
+	if *outPath == "" {
+		fmt.Fprintln(stderr, "ffos-app sign: --out 不能为空")
+		return 2
+	}
+	directMode := *appID != "" || *appName != ""
+	if *manifestPath != "" && directMode {
+		fmt.Fprintln(stderr, "ffos-app sign: --manifest 与 --id/--name 不能同时使用")
+		return 2
+	}
+	if *manifestPath == "" {
+		if *appID == "" || *appName == "" {
+			fmt.Fprintln(stderr, "ffos-app sign: 需要 --manifest，或同时提供 --id 与 --name")
+			return 2
+		}
+	}
+	list := *listPath
+	if list == "" {
+		list = defaultAppKeyListPath(*keyPath)
+	}
+	keyData, err := os.ReadFile(*keyPath)
+	if err != nil {
+		fmt.Fprintf(stderr, "ffos-app sign: 读取私钥失败: %v\n", err)
+		return 1
+	}
+	priv, err := apps.ParseAppPrivateKeyPEM(keyData)
+	if err != nil {
+		fmt.Fprintf(stderr, "ffos-app sign: 私钥无效: %v\n", err)
+		return 1
+	}
+	var key apps.AppKey
+	if *manifestPath != "" {
+		manifestData, err := os.ReadFile(*manifestPath)
+		if err != nil {
+			fmt.Fprintf(stderr, "ffos-app sign: 读取 manifest 失败: %v\n", err)
+			return 1
+		}
+		manifest, err := apps.ParseManifest(manifestData)
+		if err != nil {
+			fmt.Fprintf(stderr, "ffos-app sign: manifest 无效: %v\n", err)
+			return 1
+		}
+		key, err = apps.SignAppKey(priv, manifest)
+		if err != nil {
+			fmt.Fprintf(stderr, "ffos-app sign: 签发失败: %v\n", err)
+			return 1
+		}
+	} else {
+		// 直签模式只依赖 id/name，不读取任何应用目录或 manifest。
+		key, err = apps.SignAppKeyByIDName(priv, *appID, *appName)
+		if err != nil {
+			fmt.Fprintf(stderr, "ffos-app sign: 签发失败: %v\n", err)
+			return 1
+		}
+	}
+	// --out 为目录时输出到 <out>/<appId>/app-key.json（目录不存在自动创建）；
+	// 以 .json 结尾时保留旧的显式文件路径语义（如 --out apps/ssh-terminal/app-key.json）。
+	outFile := *outPath
+	if !strings.HasSuffix(strings.ToLower(*outPath), ".json") {
+		outFile = filepath.Join(*outPath, key.AppID, defaultAppKeyOutFileName)
+	}
+	// 防止把公钥签名文件/列表误写到平台私钥路径，或输出与列表互相覆盖。
+	if sameFilePath(*keyPath, outFile) || sameFilePath(*keyPath, list) || sameFilePath(outFile, list) {
+		fmt.Fprintln(stderr, "ffos-app sign: --key、--out 与 --list 不能指向同一文件")
+		return 2
+	}
+	absOut, err := filepath.Abs(outFile)
+	if err != nil {
+		fmt.Fprintf(stderr, "ffos-app sign: 解析输出路径失败: %v\n", err)
+		return 1
+	}
+	// 先校验/构造授权列表，列表损坏时在写 key 文件前失败，避免留下半成品。
+	listJSON, err := prepareAppKeyListUpdate(list, key, absOut, time.Now())
+	if err != nil {
+		fmt.Fprintf(stderr, "ffos-app sign: %v\n", err)
+		return 1
+	}
+	// 自动创建输出与列表的父目录。
+	if err := ensureParentDir(outFile); err != nil {
+		fmt.Fprintf(stderr, "ffos-app sign: 输出目录不可用: %v\n", err)
+		return 1
+	}
+	if err := ensureParentDir(list); err != nil {
+		fmt.Fprintf(stderr, "ffos-app sign: 授权列表目录不可用: %v\n", err)
+		return 1
+	}
+	encoded, err := json.MarshalIndent(key, "", "  ")
+	if err != nil {
+		fmt.Fprintf(stderr, "ffos-app sign: 编码授权 key 失败: %v\n", err)
+		return 1
+	}
+	encoded = append(encoded, '\n')
+	if err := writeFileAtomic(outFile, encoded, 0o644); err != nil {
+		fmt.Fprintf(stderr, "ffos-app sign: 写入授权 key 失败: %v\n", err)
+		return 1
+	}
+	if err := writeFileAtomic(list, listJSON, 0o644); err != nil {
+		fmt.Fprintf(stderr, "ffos-app sign: 写入授权列表失败: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "已生成授权 key：%s（appId=%s, appName=%s）\n", outFile, key.AppID, key.AppName)
+	fmt.Fprintf(stdout, "已记录授权列表：%s\n", list)
+	return 0
+}
+
+// writeFileAtomic 将数据写入目标路径：先在同目录创建临时文件并设置权限，再 rename 覆盖。
+// 参数 path 为目标路径；data 为写入内容；perm 为最终权限。
+// 返回临时文件创建/写入/关闭/重命名错误；失败时清理临时文件，不破坏已有目标。
+func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	cleanup := func() { _ = os.Remove(tmpName) }
+	if err := tmp.Chmod(perm); err != nil {
+		tmp.Close()
+		cleanup()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		cleanup()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		cleanup()
+		return err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		cleanup()
+		return err
+	}
+	return nil
 }

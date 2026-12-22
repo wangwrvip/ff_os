@@ -31,6 +31,10 @@ cleanup() {
     kill "$PID" 2>/dev/null || true
     wait "$PID" 2>/dev/null || true
   fi
+  if [ -n "${PID2:-}" ] && kill -0 "$PID2" 2>/dev/null; then
+    kill "$PID2" 2>/dev/null || true
+    wait "$PID2" 2>/dev/null || true
+  fi
   rm -rf "$TMP"
 }
 trap cleanup EXIT
@@ -83,11 +87,23 @@ if [ ! -x "$BIN" ]; then
   log "未找到 $BIN，执行 make build"
   make -C "$ROOT" build
 fi
+APP_CLI="${FFOS_APP_BIN:-$ROOT/build/ffos-app}"
+if [ ! -x "$APP_CLI" ]; then
+  log "未找到 $APP_CLI，执行 make ffos-app"
+  make -C "$ROOT" ffos-app
+fi
+# 每次集成测试生成临时平台密钥对，私钥只放临时目录，绝不写入仓库。
+mkdir -p "$TMP/keys"
+"$APP_CLI" keygen --private "$TMP/keys/platform.key" --public "$TMP/keys/platform.pub" > "$TMP/keys/keygen.out"
+grep -q '^app_public_key = "' "$TMP/keys/keygen.out" || fail "ffos-app keygen 未输出 app_public_key 配置行"
+APP_PUBLIC_KEY="$(tr -d '\r\n' < "$TMP/keys/platform.pub")"
+[ -n "$APP_PUBLIC_KEY" ] || fail "平台公钥为空"
 
 cat > "$TMP/config.toml" <<CONF
 listen_addr = "$ADDR"
 data_root = "$TMP/root"
 log_level = "info"
+app_public_key = "$APP_PUBLIC_KEY"
 CONF
 mkdir -p "$TMP/root"
 # 临时根目录需可被应用专用用户穿越（root + systemd 环境执行安装目录中的服务程序）。
@@ -200,14 +216,31 @@ expect 200 "metrics current"
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d.get("memTotal",0) > 0 and "cpuUsage" in d, d' "$TMP/body" || fail "metrics current 字段不完整"
 log "设备信息与监控快照 OK"
 
-# 4) 静态示例应用：打包、安装、网关访问、卸载。
-scripts/pack-app.sh "$ROOT/examples/apps/static-hello" "$TMP/static-hello.opkg" >/dev/null
+# 4) 静态示例应用：无授权 key 拒绝；用临时平台私钥签发 app-key.json 后打包安装、网关访问、卸载。
+scripts/pack-app.sh "$ROOT/examples/apps/static-hello" "$TMP/static-no-key.opkg" >/dev/null
+HTTP_CODE="$(curl -sS -b "$COOKIE" -c "$COOKIE" -o "$TMP/body" -w '%{http_code}' -X POST \
+  -H "X-CSRF-Token: $CSRF" -H "Origin: $BASE" \
+  -F "package=@$TMP/static-no-key.opkg" "$BASE/api/v1/apps/install")"
+expect 403 "install static without app key"
+[ "$(json_path error.code < "$TMP/body")" = "APP_KEY_INVALID" ] || fail "缺少 app-key.json 应返回 APP_KEY_INVALID"
+[ -d "$TMP/root/apps/com.example.static-hello" ] && fail "未授权应用不应创建安装目录"
+
+SIGNED_STATIC="$TMP/signed-static-src"
+cp -R "$ROOT/examples/apps/static-hello" "$SIGNED_STATIC"
+# --out 传目录：输出到 <目录>/<appId>/app-key.json，目录不存在时自动创建。
+ISSUED_ROOT="$TMP/issued-keys/nested"
+"$APP_CLI" sign --key "$TMP/keys/platform.key" --id "com.example.static-hello" --name "静态示例" --out "$ISSUED_ROOT" >/dev/null
+[ -f "$ISSUED_ROOT/com.example.static-hello/app-key.json" ] || fail "--out 传目录时应生成 <目录>/<appId>/app-key.json"
+cp "$ISSUED_ROOT/com.example.static-hello/app-key.json" "$SIGNED_STATIC/app-key.json"
+"$APP_CLI" validate "$SIGNED_STATIC" >/dev/null
+scripts/pack-app.sh "$SIGNED_STATIC" "$TMP/static-hello.opkg" >/dev/null
 HTTP_CODE="$(curl -sS -b "$COOKIE" -c "$COOKIE" -o "$TMP/body" -w '%{http_code}' -X POST \
   -H "X-CSRF-Token: $CSRF" -H "Origin: $BASE" \
   -F "package=@$TMP/static-hello.opkg" "$BASE/api/v1/apps/install")"
 expect 201 "install static-hello"
 [ "$(json_path app.id < "$TMP/body")" = "com.example.static-hello" ] || fail "静态应用 id 不符"
 [ -d "$TMP/root/apps/com.example.static-hello" ] || fail "应用应安装到 <data_root>/apps/<id>"
+[ -f "$TMP/root/apps/com.example.static-hello/app-key.json" ] || fail "安装目录应保留 app-key.json"
 [ -f "$TMP/root/data/ffos.db" ] || fail "SQLite 应位于 <data_root>/data/ffos.db"
 
 HTTP_CODE="$(curl -sS -b "$COOKIE" -o "$TMP/page" -w '%{http_code}' "$BASE/apps/com.example.static-hello/")"
@@ -242,6 +275,8 @@ else
   make -C "$ROOT" examples >/dev/null
   cp "$ROOT/examples/apps/service-demo/bin/server" "$SVC_SRC/bin/server"
 fi
+"$APP_CLI" sign --key "$TMP/keys/platform.key" --manifest "$SVC_SRC/manifest.json" --out "$SVC_SRC/app-key.json" >/dev/null
+"$APP_CLI" validate "$SVC_SRC" >/dev/null
 scripts/pack-app.sh "$SVC_SRC" "$TMP/service-demo.opkg" >/dev/null
 
 if [ "$FULL" -eq 1 ]; then
@@ -250,6 +285,7 @@ if [ "$FULL" -eq 1 ]; then
     -F "package=@$TMP/service-demo.opkg" "$BASE/api/v1/apps/install")"
   expect 201 "install service-demo"
   [ "$(json_path app.id < "$TMP/body")" = "com.example.service-demo" ] || fail "服务应用 id 不符"
+  [ -f "$TMP/root/apps/com.example.service-demo/app-key.json" ] || fail "服务应用安装目录应保留 app-key.json"
 
   # 等待 systemd 拉起应用并监听 Unix socket，再经网关访问页面与 API。
   SVC_OK=0
@@ -293,6 +329,19 @@ else
   skip "跳过服务应用安装与生命周期（非 root 或 systemd 不可用）；已验证打包：$TMP/service-demo.opkg"
 fi
 
+# 5.1) 授权列表：直接 id/name 签发与 manifest 签发都应追加记录到私钥同目录 app-key-list.json。
+python3 - "$TMP/keys/app-key-list.json" <<'PY'
+import json, sys
+with open(sys.argv[1], 'r', encoding='utf-8') as f:
+    data = json.load(f)
+assert data['schemaVersion'] == 1, data
+apps = {a['appId']: a for a in data['apps']}
+assert set(apps) == {'com.example.static-hello', 'com.example.service-demo'}, apps
+assert apps['com.example.static-hello']['appName'] == '静态示例', apps
+assert apps['com.example.service-demo']['appName'] == '服务示例', apps
+PY
+log "授权列表（直签 + manifest 签发）记录 OK"
+
 # 6) root + systemd：ffos.service 单元语法与 loop 挂载/卸载。
 if [ "$FULL" -eq 1 ]; then
   if command -v systemd-analyze >/dev/null 2>&1 && [ -x /usr/bin/ffos ]; then
@@ -325,6 +374,48 @@ if [ "$FULL" -eq 1 ]; then
     skip "跳过 loop 挂载（缺少 losetup/mkfs.ext4 或 /dev/loop-control）"
   fi
 fi
+
+# 7) 未配置 app_public_key 的 ffos 实例可启动，但安装带有效 key 的包必须返回 403 APP_KEY_UNCONFIGURED。
+NOKEY_ADDR="${FFOS_TEST_NOKEY_ADDR:-127.0.0.1:18081}"
+NOKEY_BASE="http://$NOKEY_ADDR"
+NOKEY_ROOT="$TMP/nokey-root"
+mkdir -p "$NOKEY_ROOT"
+cat > "$TMP/nokey-config.toml" <<CONF
+listen_addr = "$NOKEY_ADDR"
+data_root = "$NOKEY_ROOT"
+log_level = "info"
+CONF
+chmod 0755 "$NOKEY_ROOT"
+log "启动未配置 app_public_key 的 ffos：$BIN serve --config $TMP/nokey-config.toml"
+FFOS_RUN_DIR="$TMP/nokey-run" FFOS_UNIT_DIR="$TMP/nokey-units" \
+  "$BIN" serve --config "$TMP/nokey-config.toml" > "$TMP/nokey-server.log" 2>&1 &
+PID2=$!
+NOKEY_READY=0
+for _ in $(seq 1 100); do
+  code="$(curl -sS -o "$TMP/nokey-status" -w '%{http_code}' "$NOKEY_BASE/api/v1/setup/status" 2>/dev/null || true)"
+  if [ "$code" = "200" ]; then NOKEY_READY=1; break; fi
+  if ! kill -0 "$PID2" 2>/dev/null; then
+    cat "$TMP/nokey-server.log" >&2 || true
+    fail "未配置公钥的 ffos 进程提前退出"
+  fi
+  sleep 0.1
+done
+[ "$NOKEY_READY" -eq 1 ] || { cat "$TMP/nokey-server.log" >&2 || true; fail "未配置公钥的 ffos 未就绪"; }
+TOKEN2="$(cat "$NOKEY_ROOT/data/setup-token")"
+SETUP2="$(python3 -c 'import json,sys; print(json.dumps({"token":sys.argv[1],"username":"admin","password":"password123"}))' "$TOKEN2")"
+NOKEY_CODE="$(curl -sS -c "$TMP/nokey-cookies" -o "$TMP/nokey-body" -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data "$SETUP2" "$NOKEY_BASE/api/v1/setup")"
+[ "$NOKEY_CODE" = "200" ] || fail "未配置公钥实例初始化失败：HTTP $NOKEY_CODE $(cat "$TMP/nokey-body" 2>/dev/null || true)"
+CSRF2="$(json_path csrfToken < "$TMP/nokey-body")"
+NOKEY_CODE="$(curl -sS -b "$TMP/nokey-cookies" -c "$TMP/nokey-cookies" -o "$TMP/nokey-body" -w '%{http_code}' -X POST \
+  -H "X-CSRF-Token: $CSRF2" -H "Origin: $NOKEY_BASE" \
+  -F "package=@$TMP/static-hello.opkg" "$NOKEY_BASE/api/v1/apps/install")"
+[ "$NOKEY_CODE" = "403" ] || fail "未配置公钥安装应返回 403：HTTP $NOKEY_CODE $(cat "$TMP/nokey-body" 2>/dev/null || true)"
+[ "$(json_path error.code < "$TMP/nokey-body")" = "APP_KEY_UNCONFIGURED" ] || fail "未配置公钥应返回 APP_KEY_UNCONFIGURED"
+[ -d "$NOKEY_ROOT/apps/com.example.static-hello" ] && fail "未配置公钥拒绝后不应创建安装目录"
+kill "$PID2" 2>/dev/null || true
+wait "$PID2" 2>/dev/null || true
+PID2=""
+log "未配置 app_public_key 时 403 APP_KEY_UNCONFIGURED OK"
 
 log "全部集成检查通过"
 echo "FFOS_SMOKE_OK"

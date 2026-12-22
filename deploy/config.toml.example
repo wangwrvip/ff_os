@@ -11,6 +11,10 @@ data_root = "/userdata/ff_os"
 run_dir = "/run/ff_os"
 # 日志级别：debug / info / warn / error。
 log_level = "info"
+# 应用安装授权校验使用的平台 Ed25519 公钥（标准 Base64 编码的 32 字节原始公钥）。
+# 用 `ffos-app keygen --private <私钥> --public <公钥>` 生成并填写；留空可启动但安装应用会返回 403 APP_KEY_UNCONFIGURED。
+# 非空值必须是合法 Base64 且解码为 32 字节，否则启动失败。
+# app_public_key = "BASE64_32_BYTES_PUBLIC_KEY"
 # 启用 TLS 时同时设置证书与私钥路径（必须成对出现）。
 # tls_cert = "/etc/ffos/cert.pem"
 # tls_key = "/etc/ffos/key.pem"

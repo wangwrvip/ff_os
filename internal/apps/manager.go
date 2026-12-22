@@ -2,6 +2,7 @@ package apps
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -21,14 +22,17 @@ import (
 
 // ManagerOptions 配置应用管理器；零值目录使用系统默认路径。
 type ManagerOptions struct {
-	DB        *sql.DB
-	AppsDir   string
-	DataDir   string
-	RunDir    string
-	UnitDir   string
-	Lifecycle Lifecycle
-	Runner    Runner
-	Now       func() time.Time
+	DB      *sql.DB
+	AppsDir string
+	DataDir string
+	RunDir  string
+	UnitDir string
+	// AppPublicKey 是应用安装授权校验使用的 Ed25519 公钥（Base64 原始 32 字节）；
+	// 为空表示未配置，安装入口拒绝并返回 ErrAppKeyUnconfigured。
+	AppPublicKey string
+	Lifecycle    Lifecycle
+	Runner       Runner
+	Now          func() time.Time
 }
 
 // AppView 是返回给管理界面的应用视图。
@@ -108,14 +112,15 @@ type Target struct {
 
 // Manager 管理应用包安装、生命周期、授权与上游目标解析。
 type Manager struct {
-	db        *sql.DB
-	appsDir   string
-	dataDir   string
-	runDir    string
-	unitDir   string
-	lifecycle Lifecycle
-	runner    Runner
-	now       func() time.Time
+	db           *sql.DB
+	appsDir      string
+	dataDir      string
+	runDir       string
+	unitDir      string
+	appPublicKey ed25519.PublicKey
+	lifecycle    Lifecycle
+	runner       Runner
+	now          func() time.Time
 }
 
 // NewManager 构造应用管理器并填充默认目录/依赖。
@@ -148,15 +153,23 @@ func NewManager(opts ManagerOptions) *Manager {
 	if now == nil {
 		now = time.Now
 	}
+	var appPublicKey ed25519.PublicKey
+	if opts.AppPublicKey != "" {
+		// 非法公钥在配置加载阶段已报错；直接构造 Manager 时按未配置处理，安装入口 fail-closed。
+		if pub, err := DecodeAppPublicKey(opts.AppPublicKey); err == nil {
+			appPublicKey = pub
+		}
+	}
 	return &Manager{
-		db:        opts.DB,
-		appsDir:   appsDir,
-		dataDir:   dataDir,
-		runDir:    runDir,
-		unitDir:   unitDir,
-		lifecycle: lifecycle,
-		runner:    runner,
-		now:       now,
+		db:           opts.DB,
+		appsDir:      appsDir,
+		dataDir:      dataDir,
+		runDir:       runDir,
+		unitDir:      unitDir,
+		appPublicKey: appPublicKey,
+		lifecycle:    lifecycle,
+		runner:       runner,
+		now:          now,
 	}
 }
 
@@ -247,6 +260,14 @@ func (m *Manager) Install(ctx context.Context, r io.Reader, installedBy int64) (
 
 	manifest, err := ExtractPackage(r, MaxPackageBytes, tempDir)
 	if err != nil {
+		return AppView{}, err
+	}
+	// 安装准入授权：必须在创建安装目录/用户/unit/DB 记录前完成离线验签；
+	// 校验失败由外层 defer 清理临时目录，不产生任何安装副作用。
+	if len(m.appPublicKey) != ed25519.PublicKeySize {
+		return AppView{}, ErrAppKeyUnconfigured
+	}
+	if err := VerifyAppKeyDir(tempDir, manifest, m.appPublicKey); err != nil {
 		return AppView{}, err
 	}
 	id := manifest.ID

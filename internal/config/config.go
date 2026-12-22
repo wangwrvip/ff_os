@@ -1,6 +1,8 @@
 package config
 
 import (
+	"crypto/ed25519"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
@@ -37,6 +39,9 @@ type Config struct {
 	TLSKey  string `toml:"tls_key"`
 	// LogLevel 是日志级别（debug/info/warn/error）。
 	LogLevel string `toml:"log_level"`
+	// AppPublicKey 是应用安装授权校验使用的平台 Ed25519 公钥（原始 32 字节的 Base64）。
+	// 空值允许服务启动，但安装应用会返回 APP_KEY_UNCONFIGURED；非空必须为合法 32 字节公钥。
+	AppPublicKey string `toml:"app_public_key"`
 }
 
 // defaults 返回未配置任何字段时的默认启动级配置（派生目录由 applyDerivedDirs 填充）。
@@ -94,6 +99,14 @@ func Load(path string) (Config, error) {
 	applyDerivedDirs(&cfg)
 	if (cfg.TLSCert == "") != (cfg.TLSKey == "") {
 		return cfg, errors.New("tls_cert and tls_key must be set together")
+	}
+	// 应用授权公钥在启动配置阶段校验格式，避免服务运行后所有安装才失败；
+	// 空值不报错，由安装入口按“未配置公钥”拒绝（fail-closed）。
+	if cfg.AppPublicKey != "" {
+		key, err := base64.StdEncoding.DecodeString(cfg.AppPublicKey)
+		if err != nil || len(key) != ed25519.PublicKeySize {
+			return cfg, errors.New("app_public_key must be base64-encoded 32-byte ed25519 public key")
+		}
 	}
 	return cfg, nil
 }

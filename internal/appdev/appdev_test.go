@@ -624,3 +624,148 @@ func TestTemplateDirValid(t *testing.T) {
 		}
 	}
 }
+
+// signedTestKeyJSON 使用临时 Ed25519 密钥为 manifest 生成 app-key.json 内容。
+func signedTestKeyJSON(t *testing.T, manifestJSON string) []byte {
+	t.Helper()
+	priv, _, err := apps.GenerateAppKeyPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := apps.ParseManifest([]byte(manifestJSON))
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := apps.SignAppKey(priv, manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+// TestValidateDirAppKey 覆盖 app-key.json 存在时的格式/绑定校验与缺失不阻断。
+func TestValidateDirAppKey(t *testing.T) {
+	base := t.TempDir()
+	validKey := signedTestKeyJSON(t, testStaticManifest)
+	newDir := func(name string, key []byte, symlink bool) string {
+		dir := filepath.Join(base, name)
+		writeAppFiles(t, dir, testStaticManifest, map[string]string{"icon.svg": "<svg/>", "ui/index.html": "<h1>hi</h1>"})
+		if symlink {
+			target := filepath.Join(base, name+"-target.json")
+			if err := os.WriteFile(target, key, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, filepath.Join(dir, "app-key.json")); err != nil {
+				t.Fatal(err)
+			}
+		} else if key != nil {
+			if err := os.WriteFile(filepath.Join(dir, "app-key.json"), key, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return dir
+	}
+	if res := ValidateDir(newDir("valid", validKey, false)); len(res.Errors) != 0 {
+		t.Fatalf("valid app-key errors = %v", res.Errors)
+	}
+	// 缺失 app-key.json 不阻断离线校验（安装时由 ffos 拒绝）。
+	if res := ValidateDir(newDir("missing", nil, false)); len(res.Errors) != 0 {
+		t.Fatalf("missing app-key should not block validate: %v", res.Errors)
+	}
+	if res := ValidateDir(newDir("symlink", validKey, true)); len(res.Errors) == 0 || !strings.Contains(strings.Join(res.Errors, ";"), "regular file") {
+		t.Fatalf("symlink app-key errors = %v", res.Errors)
+	}
+
+	manifest, err := apps.ParseManifest([]byte(testStaticManifest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	priv, _, err := apps.GenerateAppKeyPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseKey, err := apps.SignAppKey(priv, manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyCases := []struct {
+		name    string
+		mutate  func(*apps.AppKey)
+		wantSub string
+	}{
+		{"appId mismatch", func(k *apps.AppKey) { k.AppID = "com.example.other" }, "appId"},
+		{"appName mismatch", func(k *apps.AppKey) { k.AppName = "Other" }, "appName"},
+		{"unknown field", func(k *apps.AppKey) { k.Signature = "AAAA" }, "signature"},
+	}
+	for i, tc := range keyCases {
+		k := baseKey
+		tc.mutate(&k)
+		data, err := json.Marshal(k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res := ValidateDir(newDir("bad-"+string(rune('a'+i)), data, false))
+		if len(res.Errors) == 0 || !strings.Contains(strings.Join(res.Errors, ";"), tc.wantSub) {
+			t.Errorf("%s: errors = %v, want contains %q", tc.name, res.Errors, tc.wantSub)
+		}
+	}
+	// 非法 JSON 与超限文件。
+	if res := ValidateDir(newDir("broken", []byte("{"), false)); len(res.Errors) == 0 || !strings.Contains(strings.Join(res.Errors, ";"), "app-key.json") {
+		t.Errorf("broken app-key errors = %v", res.Errors)
+	}
+	big := make([]byte, apps.AppKeyMaxBytes+1)
+	if res := ValidateDir(newDir("big", big, false)); len(res.Errors) == 0 || !strings.Contains(strings.Join(res.Errors, ";"), "limit") {
+		t.Errorf("oversized app-key errors = %v", res.Errors)
+	}
+}
+
+// TestPackIncludesAppKey 验证 app-key.json 作为普通文件原样打入包根。
+func TestPackIncludesAppKey(t *testing.T) {
+	dir := t.TempDir()
+	key := string(signedTestKeyJSON(t, testStaticManifest))
+	writeAppFiles(t, dir, testStaticManifest, map[string]string{
+		"icon.svg": "<svg/>", "ui/index.html": "<h1>hi</h1>", "app-key.json": key,
+	})
+	out := filepath.Join(t.TempDir(), "with-key.opkg")
+	if err := Pack(dir, out); err != nil {
+		t.Fatalf("Pack: %v", err)
+	}
+	f, err := os.Open(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gz.Close()
+	tr := tar.NewReader(gz)
+	found := false
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hdr.Name == "app-key.json" {
+			found = true
+			data, err := io.ReadAll(tr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(data) != key {
+				t.Errorf("packed app-key.json = %q, want %q", data, key)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("packed package missing app-key.json")
+	}
+}

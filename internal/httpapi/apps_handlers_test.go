@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"mime/multipart"
@@ -59,8 +61,43 @@ type fakeAppsRunner struct{}
 
 func (fakeAppsRunner) Run(context.Context, string, ...string) ([]byte, error) { return nil, nil }
 
-// newAppsEnv 创建注入临时目录 apps.Manager 的测试环境。
+// testAppPrivateKey 返回 HTTP 测试共用的确定性 Ed25519 测试私钥（非真实平台私钥）。
+func testAppPrivateKey() ed25519.PrivateKey {
+	return ed25519.NewKeyFromSeed(bytes.Repeat([]byte{0x43}, ed25519.SeedSize))
+}
+
+// testAppPublicKeyBase64 返回 HTTP 测试公钥的 Base64 编码。
+func testAppPublicKeyBase64() string {
+	pub := testAppPrivateKey().Public().(ed25519.PublicKey)
+	return base64.StdEncoding.EncodeToString(pub)
+}
+
+// testAppKeyJSONForManifest 为 manifest 生成测试授权 key JSON 文本。
+func testAppKeyJSONForManifest(t *testing.T, manifestJSON string) string {
+	t.Helper()
+	manifest, err := apps.ParseManifest([]byte(manifestJSON))
+	if err != nil {
+		t.Fatalf("ParseManifest: %v", err)
+	}
+	key, err := apps.SignAppKey(testAppPrivateKey(), manifest)
+	if err != nil {
+		t.Fatalf("SignAppKey: %v", err)
+	}
+	data, err := json.Marshal(key)
+	if err != nil {
+		t.Fatalf("marshal app key: %v", err)
+	}
+	return string(data)
+}
+
+// newAppsEnv 创建注入临时目录 apps.Manager 的测试环境（平台公钥已配置）。
 func newAppsEnv(t *testing.T) (*testEnv, *fakeAppsLifecycle) {
+	t.Helper()
+	return newAppsEnvWithPublicKey(t, testAppPublicKeyBase64())
+}
+
+// newAppsEnvWithPublicKey 创建注入测试 Manager 的环境；publicKey 为空表示未配置公钥。
+func newAppsEnvWithPublicKey(t *testing.T, publicKey string) (*testEnv, *fakeAppsLifecycle) {
 	t.Helper()
 	dir := t.TempDir()
 	db, err := store.Open(filepath.Join(dir, "ffos.db"))
@@ -77,14 +114,15 @@ func newAppsEnv(t *testing.T) (*testEnv, *fakeAppsLifecycle) {
 	}
 	lc := &fakeAppsLifecycle{active: true}
 	manager := apps.NewManager(apps.ManagerOptions{
-		DB:        db,
-		AppsDir:   filepath.Join(dir, "opt-apps"),
-		DataDir:   filepath.Join(dir, "data"),
-		RunDir:    filepath.Join(dir, "run"),
-		UnitDir:   filepath.Join(dir, "units"),
-		Lifecycle: lc,
-		Runner:    fakeAppsRunner{},
-		Now:       func() time.Time { return time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC) },
+		DB:           db,
+		AppsDir:      filepath.Join(dir, "opt-apps"),
+		DataDir:      filepath.Join(dir, "data"),
+		RunDir:       filepath.Join(dir, "run"),
+		UnitDir:      filepath.Join(dir, "units"),
+		AppPublicKey: publicKey,
+		Lifecycle:    lc,
+		Runner:       fakeAppsRunner{},
+		Now:          func() time.Time { return time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC) },
 	})
 	env := &testEnv{
 		t: t, db: db, dir: dir, token: tok,
@@ -96,8 +134,15 @@ func newAppsEnv(t *testing.T) (*testEnv, *fakeAppsLifecycle) {
 	return env, lc
 }
 
-// buildAppPackage 构造 tar.gz 应用包字节。
+// buildAppPackage 构造携带有效测试授权 key 的 tar.gz 应用包字节。
 func buildAppPackage(t *testing.T, manifest string, files map[string]string) []byte {
+	t.Helper()
+	return buildAppPackageWithKey(t, manifest, files, testAppKeyJSONForManifest(t, manifest))
+}
+
+// buildAppPackageWithKey 构造指定 app-key.json 内容的 tar.gz 应用包；
+// appKey 为空字符串时不写入 app-key.json，用于覆盖缺失 key 的拒绝路径。
+func buildAppPackageWithKey(t *testing.T, manifest string, files map[string]string, appKey string) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
@@ -112,6 +157,9 @@ func buildAppPackage(t *testing.T, manifest string, files map[string]string) []b
 		}
 	}
 	add("manifest.json", manifest, 0o644)
+	if appKey != "" {
+		add(apps.AppKeyFileName, appKey, 0o644)
+	}
 	for name, body := range files {
 		mode := int64(0o644)
 		if strings.HasPrefix(name, "bin/") {
