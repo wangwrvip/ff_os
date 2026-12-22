@@ -11,13 +11,16 @@
 sudo useradd --system --no-create-home --shell /usr/sbin/nologin osdir || true
 
 sudo install -d -m 0755 -o root -g root /etc/osdir
-sudo install -d -m 0750 -o osdir -g osdir /var/lib/osdir
-sudo install -d -m 0755 -o root -g root /opt/osdir/apps
-sudo install -d -m 0755 -o root -g root /run/osdir
+# 所有持久化数据默认放在 /userdata/ff_os 下：
+#   /userdata/ff_os/data（SQLite、setup-token、审计/历史、应用数据）
+#   /userdata/ff_os/apps（已安装应用文件）
+sudo install -d -m 0750 -o osdir -g osdir /userdata/ff_os /userdata/ff_os/data
+sudo install -d -m 0755 -o root -g root /userdata/ff_os/apps
+sudo install -d -m 0755 -o root -g root /run/ff_os
 
-# /run 为临时目录，重启后需重建 /run/osdir；可交给 systemd-tmpfiles：
+# /run 为临时目录，重启后需重建 /run/ff_os；可交给 systemd-tmpfiles：
 sudo tee /etc/tmpfiles.d/osdir.conf >/dev/null <<'EOF'
-d /run/osdir 0755 root root -
+d /run/ff_os 0755 root root -
 EOF
 ```
 
@@ -46,7 +49,9 @@ sudo editor /etc/osdir/config.toml
 常用字段：
 
 - `listen_addr`：监听地址，默认 `0.0.0.0:8080`；仅本机反代可改为 `127.0.0.1:8080`。
-- `data_dir`：数据目录，默认 `/var/lib/osdir`（SQLite、setup-token、应用数据）。
+- `data_root`：持久化数据根目录，默认 `/userdata/ff_os`；SQLite/`setup-token`/应用数据放 `<data_root>/data`，已安装应用文件放 `<data_root>/apps`。
+- `data_dir` / `apps_dir`：可选显式覆盖派生目录（默认 `<data_root>/data`、`<data_root>/apps`）。
+- `run_dir`：应用运行时目录（Unix socket 等），默认 `/run/ff_os`。
 - `tls_cert` / `tls_key`：可选，启用 HTTPS 时必须成对配置。
 - `log_level`：`debug` / `info` / `warn` / `error`。
 
@@ -67,13 +72,13 @@ sudo journalctl -u osdir -f
 
 ## 5. 初始化管理员
 
-首次启动且数据库无用户时，osdir 生成一次性初始化码到 `/var/lib/osdir/setup-token`（root 可读），并删除前一直有效。两种初始化方式任选其一：
+首次启动且数据库无用户时，osdir 生成一次性初始化码到 `<data_root>/data/setup-token`（默认 `/userdata/ff_os/data/setup-token`，root 可读），删除前一直有效。两种初始化方式任选其一：
 
-1. **浏览器向导**：访问 `http://<服务器地址>:8080`，按页面提示填写 `/var/lib/osdir/setup-token` 内容创建管理员；初始化成功后 token 自动删除。
+1. **浏览器向导**：访问 `http://<服务器地址>:8080`，按页面提示填写 `/userdata/ff_os/data/setup-token` 内容创建管理员；初始化成功后 token 自动删除。
 2. **命令行**：
 
 ```bash
-sudo cat /var/lib/osdir/setup-token   # 若走浏览器向导则需要
+sudo cat /userdata/ff_os/data/setup-token   # 若走浏览器向导则需要
 sudo /usr/bin/osdir init-admin --config /etc/osdir/config.toml --username admin
 # 密码从 stdin 读取一行（至少 8 位）；也可使用 --password 参数（注意 shell 历史泄露）
 ```
@@ -104,13 +109,13 @@ scripts/pack-app.sh examples/apps/service-demo build/service-demo.opkg
 
 ```bash
 sudo systemctl stop osdir
-sudo cp -a /var/lib/osdir/osdir.db /var/lib/osdir/osdir.db.bak-$(date +%Y%m%d%H%M%S)
+sudo cp -a /userdata/ff_os/data/osdir.db /userdata/ff_os/data/osdir.db.bak-$(date +%Y%m%d%H%M%S)
 sudo install -m 0755 <新版本 osdir 二进制> /usr/bin/osdir
 sudo systemctl start osdir
 sudo systemctl status osdir --no-pager
 ```
 
-- 配置 `/etc/osdir/config.toml` 与数据目录 `/var/lib/osdir` 保留；启动时 SQLite 自动执行当前版本内置迁移。
+- 配置 `/etc/osdir/config.toml` 与数据根目录 `/userdata/ff_os` 保留；启动时 SQLite 自动执行当前版本内置迁移。
 - 若升级失败需回滚：停止服务，恢复旧二进制与 `osdir.db` 备份后重启。
 - 升级/重启前建议先在应用中心确认服务应用状态，重启后检查 `systemctl status osdir-app-*`。
 
@@ -123,16 +128,16 @@ sudo systemctl disable --now osdir
 # 2) 若安装过服务应用，先通过应用中心卸载，或手工清理：
 #    systemctl disable --now osdir-app-<id>
 #    rm -f /etc/systemd/system/osdir-app-<id>.service
-#    rm -rf /opt/osdir/apps/<id> /var/lib/osdir/apps/<id> /run/osdir/apps/<id>
+#    rm -rf /userdata/ff_os/apps/<id> /userdata/ff_os/data/apps/<id> /run/ff_os/apps/<id>
 #    userdel osdir-app-<id前缀15位>-<sha256前6位> 2>/dev/null || true
 
 # 3) 移除主服务与文件
 sudo rm -f /etc/systemd/system/osdir.service
 sudo systemctl daemon-reload
 sudo rm -f /usr/bin/osdir
-sudo rm -rf /etc/osdir /opt/osdir /run/osdir
+sudo rm -rf /etc/osdir /run/ff_os
 # 数据目录按需保留或删除（含数据库、审计日志与应用数据）：
-# sudo rm -rf /var/lib/osdir
+# sudo rm -rf /userdata/ff_os
 sudo userdel osdir 2>/dev/null || true
 ```
 
@@ -142,8 +147,8 @@ sudo userdel osdir 2>/dev/null || true
 
 | 变量 | 作用 | 默认值 |
 | --- | --- | --- |
-| `OSDIR_APPS_DIR` | 应用安装目录 | `/opt/osdir/apps` |
-| `OSDIR_RUN_DIR` | 应用运行目录（Unix socket 等） | `/run/osdir` |
+| `OSDIR_APPS_DIR` | 应用安装目录 | `<data_root>/apps`（默认 `/userdata/ff_os/apps`） |
+| `OSDIR_RUN_DIR` | 应用运行目录（Unix socket 等） | `/run/ff_os` |
 | `OSDIR_UNIT_DIR` | 应用 systemd 单元目录 | `/etc/systemd/system` |
 
 集成冒烟脚本见 `tests/integration/run.sh`，QEMU 冒烟见 `tests/qemu/README.md`，资源测量见 `scripts/measure-resources.sh`。

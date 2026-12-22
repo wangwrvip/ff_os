@@ -86,15 +86,16 @@ fi
 
 cat > "$TMP/config.toml" <<CONF
 listen_addr = "$ADDR"
-data_dir = "$TMP/data"
+data_root = "$TMP/root"
 log_level = "info"
 CONF
-mkdir -p "$TMP/data"
+mkdir -p "$TMP/root"
+# 临时根目录需可被应用专用用户穿越（root + systemd 环境执行安装目录中的服务程序）。
+chmod 0755 "$TMP" "$TMP/root"
 
 if [ "$FULL" -eq 0 ]; then
-  # 非 root：应用目录/运行目录/单元目录重定向到临时目录，仅测试静态应用。
-  mkdir -p "$TMP/apps" "$TMP/run" "$TMP/units"
-  export OSDIR_APPS_DIR="$TMP/apps"
+  # 非 root：应用运行目录/单元目录重定向到临时目录，仅测试静态应用；应用文件仍在 data_root/apps 下。
+  mkdir -p "$TMP/run" "$TMP/units"
   export OSDIR_RUN_DIR="$TMP/run"
   export OSDIR_UNIT_DIR="$TMP/units"
   skip "root + systemd 环境不可用：服务应用安装/启停、systemd 单元与 loop 挂载将被跳过"
@@ -121,14 +122,14 @@ req GET /api/v1/setup/status ""
 expect 200 "setup status"
 [ "$(json_path needsSetup < "$TMP/body")" = "True" ] || fail "初始 needsSetup 应为 true"
 
-[ -f "$TMP/data/setup-token" ] || fail "缺少 setup-token 文件"
-TOKEN="$(cat "$TMP/data/setup-token")"
+[ -f "$TMP/root/data/setup-token" ] || fail "缺少 setup-token 文件"
+TOKEN="$(cat "$TMP/root/data/setup-token")"
 SETUP_BODY="$(python3 -c 'import json,sys; print(json.dumps({"token":sys.argv[1],"username":"admin","password":"password123"}))' "$TOKEN")"
 req POST /api/v1/setup "$SETUP_BODY"
 expect 200 "setup admin"
 CSRF="$(json_path csrfToken < "$TMP/body")"
 [ -n "$CSRF" ] || fail "setup 响应缺少 csrfToken"
-[ -f "$TMP/data/setup-token" ] && fail "初始化完成后 setup-token 应被删除"
+[ -f "$TMP/root/data/setup-token" ] && fail "初始化完成后 setup-token 应被删除"
 
 req GET /api/v1/setup/status ""
 expect 200 "setup status after setup"
@@ -201,6 +202,8 @@ HTTP_CODE="$(curl -sS -b "$COOKIE" -c "$COOKIE" -o "$TMP/body" -w '%{http_code}'
   -F "package=@$TMP/static-hello.opkg" "$BASE/api/v1/apps/install")"
 expect 201 "install static-hello"
 [ "$(json_path app.id < "$TMP/body")" = "com.example.static-hello" ] || fail "静态应用 id 不符"
+[ -d "$TMP/root/apps/com.example.static-hello" ] || fail "应用应安装到 <data_root>/apps/<id>"
+[ -f "$TMP/root/data/osdir.db" ] || fail "SQLite 应位于 <data_root>/data/osdir.db"
 
 HTTP_CODE="$(curl -sS -b "$COOKIE" -o "$TMP/page" -w '%{http_code}' "$BASE/apps/com.example.static-hello/")"
 expect 200 "static app gateway"
@@ -279,7 +282,7 @@ if [ "$FULL" -eq 1 ]; then
   req DELETE "/api/v1/apps/com.example.service-demo?deleteData=false" ""
   expect 204 "uninstall service-demo"
   [ -f /etc/systemd/system/osdir-app-com.example.service-demo.service ] && fail "卸载后 systemd 单元仍存在"
-  [ -d "/opt/osdir/apps/com.example.service-demo" ] && fail "卸载后安装目录仍存在"
+  [ -d "$TMP/root/apps/com.example.service-demo" ] && fail "卸载后安装目录仍存在"
   log "服务示例应用安装/网关/身份头清洗/启停重启/日志/卸载 OK"
 else
   skip "跳过服务应用安装与生命周期（非 root 或 systemd 不可用）；已验证打包：$TMP/service-demo.opkg"

@@ -132,15 +132,15 @@
   - 启动级配置：`/etc/osdir/config.toml`（监听地址/端口、TLS 证书、数据目录、日志级别等），修改后需重启服务；
   - 业务配置：保存在 SQLite（`settings` 表、`file_roots` 表等），包括文件根、用户与授权、应用、指标采样/保留策略、审计保留等，由设置页/API 管理、立即生效。
   - 两层配置不互相覆盖；没有其他配置来源（环境变量仅用于开发/测试临时覆盖，不作为持久化来源）。
-- 数据目录：`/var/lib/osdir/`
+- 数据目录：`<data_root>/data/`（默认 `/userdata/ff_os/data/`；`data_root` 可在 `config.toml` 配置）
   - `osdir.db`（SQLite，WAL 模式）
   - `apps/<id>/`（应用数据目录）
-- 应用安装目录：`/opt/osdir/apps/<id>/`（应用包内容，只读语义，由 root 拥有）。
-- 运行时目录：`/run/osdir/`（应用 socket 等），`/run/osdir/apps/<id>/`。
+- 应用安装目录：`<data_root>/apps/<id>/`（默认 `/userdata/ff_os/apps/<id>/`；应用包内容，只读语义，由 root 拥有）。
+- 运行时目录：`/run/ff_os/`（应用 socket 等，可通过 `run_dir` 配置），`/run/ff_os/apps/<id>/`。
 - 日志：业务日志写 stderr → journald（`journalctl -u osdir`）；审计日志写 SQLite。
 - **交付与部署（第一版，用户确认）**：手工部署。交付物为 amd64/arm64 二进制、示例 systemd 单元（`osdir.service`）、部署说明（创建目录、初始化管理员、启动服务）。第一版不提供 `.deb`/安装脚本、自动升级与数据库/配置迁移流程；升级由管理员替换二进制并重启，配置/数据保持兼容是发布约定。
 - **权限模型（设计决定）**：第一版 `osdir` 以 root 运行（需要挂载/卸载、网络配置、`systemctl`、读取 `/sys` 与任意授权根目录）。风险缓解：所有系统命令用 `exec.Command` 传 argv、不经过 shell；参数来自校验后的枚举/路径；危险操作仅管理员 + 二次确认 + 审计；默认只监听内网；文件访问受授权根白名单约束。**后续**可拆分非特权主进程 + 特权 helper，本版不做。
-- **首启初始化**：首次启动若库里没有用户，生成一次性初始化码（写入 `/var/lib/osdir/setup-token`，root 可读；也可由管理员通过 `osdir init-admin` 命令行创建）；浏览器首次访问进入创建管理员向导。
+- **首启初始化**：首次启动若库里没有用户，生成一次性初始化码（写入 `<data_root>/data/setup-token`（默认 `/userdata/ff_os/data/setup-token`），root 可读；也可由管理员通过 `osdir init-admin` 命令行创建）；浏览器首次访问进入创建管理员向导。
 
 ### 5.2 后端模块划分
 
@@ -288,11 +288,11 @@ myapp.opkg（tar.gz）
 }
 ```
 
-- `id`：小写反向域名风格，唯一，安装后不可改；`entry.type`：`iframe`（桌面窗口内打开 `/apps/<id><path>`）或 `url`（新标签打开）；`upstream.kind`：`unix`（默认，生成 `/run/osdir/apps/<id>/app.sock`）或 `tcp`（由 osdir 分配 127.0.0.1 上的空闲端口）。
+- `id`：小写反向域名风格，唯一，安装后不可改；`entry.type`：`iframe`（桌面窗口内打开 `/apps/<id><path>`）或 `url`（新标签打开）；`upstream.kind`：`unix`（默认，生成 `/run/ff_os/apps/<id>/app.sock`）或 `tcp`（由 osdir 分配 127.0.0.1 上的空闲端口）。
 - `service` 可选：缺省时表示纯静态应用，osdir 将 `ui/` 作为静态站点挂载在 `/apps/<id>/`（`entry.path` 默认 `/`）；存在 `service` 时按下面的运行环境启动。
 - 应用运行环境：
-  - 安装目录 `/opt/osdir/apps/<id>/`（root 拥有，应用只读可用）；
-  - 数据目录 `/var/lib/osdir/apps/<id>/`，创建专用非特权系统用户 `osdir-app-<id>` 拥有该目录；
+  - 安装目录 `/userdata/ff_os/apps/<id>/`（root 拥有，应用只读可用）；
+  - 数据目录 `/userdata/ff_os/data/apps/<id>/`，创建专用非特权系统用户 `osdir-app-<id>` 拥有该目录；
   - osdir 生成 systemd 单元 `/etc/systemd/system/osdir-app-<id>.service`（`User=osdir-app-<id>`、`WorkingDirectory=` 安装目录、`Restart=on-failure`），注入环境变量：`OSDIR_APP_ID`、`OSDIR_APP_DATA_DIR`、`OSDIR_APP_CONFIG_DIR`、`OSDIR_APP_PORT`、`OSDIR_APP_SOCKET`；
   - 应用包不得要求 root 运行（第一版不支持特权应用）。
 - 生命周期：

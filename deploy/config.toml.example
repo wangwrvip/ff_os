@@ -1,8 +1,14 @@
-# osdir 启动级配置；业务配置保存在 SQLite（/var/lib/osdir/osdir.db）。
+# osdir 启动级配置；业务配置保存在 SQLite（<data_root>/data/osdir.db）。
 # 监听地址（host:port）。
 listen_addr = "0.0.0.0:8080"
-# 数据目录（SQLite、setup-token、应用数据等）。
-data_dir = "/var/lib/osdir"
+# 持久化数据根目录：SQLite、setup-token、应用数据（<data_root>/data/apps/<id>/）
+# 与已安装应用文件（<data_root>/apps/<id>/）默认全部放在这里。
+data_root = "/userdata/ff_os"
+# 可选：显式覆盖派生目录（默认分别为 <data_root>/data 与 <data_root>/apps）。
+# data_dir = "/userdata/ff_os/data"
+# apps_dir = "/userdata/ff_os/apps"
+# 应用运行时目录（Unix socket 等，随重启清空）。
+run_dir = "/run/ff_os"
 # 日志级别：debug / info / warn / error。
 log_level = "info"
 # 启用 TLS 时同时设置证书与私钥路径（必须成对出现）。

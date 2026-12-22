@@ -24,7 +24,7 @@
 - 资源预算：二进制 ≤ 40 MB；前端 raw ≤ 15 MB / gzip ≤ 5 MB；运行数据默认上限 ≤ 200 MB；空闲 RSS ≤ 30 MB、常规 ≤ 60 MB、峰值 ≤ 128 MB（默认 `GOMEMLIMIT=128MiB`）；目标最低 4 GB Flash / 512 MB RAM。
 - 后端：Go 1.22+，`CGO_ENABLED=0`，单二进制内嵌前端（`go:embed`），纯 Go SQLite 驱动 `modernc.org/sqlite`；所有系统命令用 `exec.Command` 传 argv，不经 shell；运行期不依赖 Python/Node。
 - 前端：Vue 3 + TypeScript + Vite 5 + Pinia + Vue Router + uPlot（或同等轻量图表库）；不引入大型 UI 框架。
-- 默认路径/端口：监听 `0.0.0.0:8080`；启动级配置 `/etc/osdir/config.toml`；SQLite `/var/lib/osdir/osdir.db`；应用安装 `/opt/osdir/apps/<id>/`，应用数据 `/var/lib/osdir/apps/<id>/`，运行目录 `/run/osdir/apps/<id>/`，单元 `/etc/systemd/system/osdir-app-<id>.service`；主服务 systemd 单元 `osdir.service`。
+- 默认路径/端口：监听 `0.0.0.0:8080`；启动级配置 `/etc/osdir/config.toml`；SQLite `<data_root>/data/osdir.db`（默认 `/userdata/ff_os/data/osdir.db`）；应用安装 `<data_root>/apps/<id>/`，应用数据 `<data_root>/data/apps/<id>/`，运行目录 `/run/ff_os/apps/<id>/`，单元 `/etc/systemd/system/osdir-app-<id>.service`；主服务 systemd 单元 `osdir.service`。
 - 认证/权限：Argon2id（`m=19456,t=2,p=1,salt=16,key=32`）；Cookie 名 `osdir_session`（HttpOnly、SameSite=Strict、HTTPS 时 Secure）；除 `/api/v1/auth/login`、`/api/v1/setup*` 外，所有非 GET 请求必须带 `X-CSRF-Token`；角色 `admin`/`user` 按设计 6.1 权限矩阵；写操作写审计。
 - 文件：`copy`/`rename`/`move` 仅同一授权根内；所有路径经 `EvalSymlinks` 后的根前缀边界校验；请求永远使用 `rootId + 相对路径`。
 - 应用：第一版仅受信应用；`.opkg`（tar.gz）+ `manifest.json`（`schemaVersion: 1`）；systemd 托管、专用非特权用户运行；同源 iframe；不做公开第三方隔离、不做 Docker。
@@ -59,7 +59,7 @@
 - Produces: `config.Config{ListenAddr, DataDir, TLSCert, TLSKey, LogLevel string}`；`config.Load(path string) (config.Config, error)`；CLI 子命令 `osdir version`、`osdir serve [--config PATH]`、`osdir init-admin [--config PATH] [--username U] [--password P]`。
 
 - [ ] **Step 1: 写失败测试** `internal/config/config_test.go`
-  - `TestLoadDefaults`: 路径不存在时返回 `ListenAddr=="0.0.0.0:8080"`、`DataDir=="/var/lib/osdir"`、`LogLevel=="info"`。
+  - `TestLoadDefaults`: 路径不存在时返回 `ListenAddr=="0.0.0.0:8080"`、`DataDir=="/userdata/ff_os/data"`、`LogLevel=="info"`。
   - `TestLoadTOML`: 临时文件写入 `listen_addr="127.0.0.1:18080"`、`data_dir="/tmp/osdir"`、`log_level="debug"`，断言读出对应值。
   - `TestTLSPairRequired`: 只给 `tls_cert` 不给 `tls_key` 时返回非 nil 错误。
   - `TestBadTOML`: 非法 TOML 返回错误。
@@ -708,7 +708,7 @@
     8. 结束 kill 进程并清理临时目录；任何失败非 0 退出。
   - `tests/qemu/run.sh`：参数/环境：`--arch x86_64|aarch64 --image <ubuntu-cloud-image> [--distro 22.04|24.04]`；检查 `qemu-system-*`、`qemu-img`、`cloud-localds` 是否存在，缺失输出明确错误退出 2；生成 cloud-init seed（user-data 通过共享目录/cloud-init 执行 `tests/integration/run.sh` 或安装 osdir 并冒烟），用 `-nographic`/串口收集输出，成功标志字符串 `OSDIR_SMOKE_OK` 时退出 0，否则非 0 并打印串口日志；arm64 使用 `-machine virt -cpu max` 与 UEFI 固件路径（可用 `QEMU_EFI` 环境变量指定）。
   - `scripts/measure-resources.sh`：构建 `/usr/bin` 产物测量 `stat -c%s build/osdir`、启动服务后 `/proc/<pid>/status` 的 `VmRSS`，断言二进制 ≤ 40 MB、空闲 RSS ≤ 30 MB；输出结果表格；可用 `--json` 输出。任一超限退出 1。
-  - `docs/deploy.md`：手工部署步骤：创建系统用户/目录（`/etc/osdir`、`/var/lib/osdir`、`/opt/osdir/apps`、`/run/osdir`）、复制二进制到 `/usr/bin/osdir`、复制示例配置到 `/etc/osdir/config.toml`、安装 `osdir.service` 到 `/etc/systemd/system/`、`systemctl daemon-reload && systemctl enable --now osdir`、初始化管理员（`/api/v1/setup` 或 `osdir init-admin`）、升级说明（替换二进制并重启；第一版无自动迁移）；卸载步骤。
+  - `docs/deploy.md`：手工部署步骤：创建系统用户/目录（`/etc/osdir`、`/userdata/ff_os`、`/run/ff_os`）、复制二进制到 `/usr/bin/osdir`、复制示例配置到 `/etc/osdir/config.toml`、安装 `osdir.service` 到 `/etc/systemd/system/`、`systemctl daemon-reload && systemctl enable --now osdir`、初始化管理员（`/api/v1/setup` 或 `osdir init-admin`）、升级说明（替换二进制并重启；第一版无自动迁移）；卸载步骤。
 - [ ] **Step 1: 写脚本失败/语法测试**
   - `bash -n tests/integration/run.sh tests/qemu/run.sh scripts/measure-resources.sh scripts/pack-app.sh` 通过。
   - `scripts/measure-resources.sh --check-binary`（或直接运行时）对 `build/osdir` 输出大小；先在未实现前运行预期失败/缺失（记录失败）。

@@ -15,8 +15,17 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.ListenAddr != "0.0.0.0:8080" {
 		t.Errorf("ListenAddr = %q, want %q", cfg.ListenAddr, "0.0.0.0:8080")
 	}
-	if cfg.DataDir != "/var/lib/osdir" {
-		t.Errorf("DataDir = %q, want %q", cfg.DataDir, "/var/lib/osdir")
+	if cfg.DataRoot != "/userdata/ff_os" {
+		t.Errorf("DataRoot = %q, want %q", cfg.DataRoot, "/userdata/ff_os")
+	}
+	if cfg.DataDir != "/userdata/ff_os/data" {
+		t.Errorf("DataDir = %q, want %q", cfg.DataDir, "/userdata/ff_os/data")
+	}
+	if cfg.AppsDir != "/userdata/ff_os/apps" {
+		t.Errorf("AppsDir = %q, want %q", cfg.AppsDir, "/userdata/ff_os/apps")
+	}
+	if cfg.RunDir != "/run/ff_os" {
+		t.Errorf("RunDir = %q, want %q", cfg.RunDir, "/run/ff_os")
 	}
 	if cfg.LogLevel != "info" {
 		t.Errorf("LogLevel = %q, want %q", cfg.LogLevel, "info")
@@ -26,7 +35,7 @@ func TestLoadDefaults(t *testing.T) {
 // TestLoadTOML 验证 TOML 字段能够被正确读取。
 func TestLoadTOML(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
-	content := "listen_addr = \"127.0.0.1:18080\"\ndata_dir = \"/tmp/osdir\"\nlog_level = \"debug\"\n"
+	content := "listen_addr = \"127.0.0.1:18080\"\ndata_root = \"/tmp/ff_root\"\nrun_dir = \"/tmp/ff_run\"\nlog_level = \"debug\"\n"
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -37,8 +46,17 @@ func TestLoadTOML(t *testing.T) {
 	if cfg.ListenAddr != "127.0.0.1:18080" {
 		t.Errorf("ListenAddr = %q, want %q", cfg.ListenAddr, "127.0.0.1:18080")
 	}
-	if cfg.DataDir != "/tmp/osdir" {
-		t.Errorf("DataDir = %q, want %q", cfg.DataDir, "/tmp/osdir")
+	if cfg.DataRoot != "/tmp/ff_root" {
+		t.Errorf("DataRoot = %q, want %q", cfg.DataRoot, "/tmp/ff_root")
+	}
+	if cfg.DataDir != "/tmp/ff_root/data" {
+		t.Errorf("DataDir = %q, want %q", cfg.DataDir, "/tmp/ff_root/data")
+	}
+	if cfg.AppsDir != "/tmp/ff_root/apps" {
+		t.Errorf("AppsDir = %q, want %q", cfg.AppsDir, "/tmp/ff_root/apps")
+	}
+	if cfg.RunDir != "/tmp/ff_run" {
+		t.Errorf("RunDir = %q, want %q", cfg.RunDir, "/tmp/ff_run")
 	}
 	if cfg.LogLevel != "debug" {
 		t.Errorf("LogLevel = %q, want %q", cfg.LogLevel, "debug")
@@ -64,5 +82,24 @@ func TestBadTOML(t *testing.T) {
 	}
 	if _, err := Load(path); err == nil {
 		t.Fatal("Load accepted malformed TOML; want error")
+	}
+}
+
+// TestLoadExplicitDirOverrides 验证 data_dir/apps_dir 可单独显式覆盖 data_root 的派生路径。
+func TestLoadExplicitDirOverrides(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	content := "data_root = \"/userdata/ff_os\"\ndata_dir = \"/tmp/custom-data\"\napps_dir = \"/tmp/custom-apps\"\n"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.DataDir != "/tmp/custom-data" || cfg.AppsDir != "/tmp/custom-apps" {
+		t.Errorf("overrides = data=%q apps=%q", cfg.DataDir, cfg.AppsDir)
+	}
+	if cfg.RunDir != "/run/ff_os" {
+		t.Errorf("RunDir = %q, want default /run/ff_os", cfg.RunDir)
 	}
 }

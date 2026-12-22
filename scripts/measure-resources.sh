@@ -67,10 +67,10 @@ ADDR="${OSDIR_MEASURE_ADDR:-127.0.0.1:18081}"
 BASE="http://$ADDR"
 cat > "$TMP/config.toml" <<CONF
 listen_addr = "$ADDR"
-data_dir = "$TMP/data"
+data_root = "$TMP/root"
 log_level = "warn"
 CONF
-mkdir -p "$TMP/data"
+mkdir -p "$TMP/root"
 
 "$BIN" serve --config "$TMP/config.toml" > "$TMP/server.log" 2>&1 &
 PID=$!

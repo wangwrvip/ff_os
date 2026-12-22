@@ -35,7 +35,7 @@ SQLite 数据表（详见设计文档第 8 节）：
 - `metrics_history`：1 分钟聚合指标历史；
 - `audit_logs`、`settings`：审计日志与业务配置。
 
-启动级配置位于 `/etc/osdir/config.toml`；应用数据位于 `/var/lib/osdir/apps/<id>/`。
+启动级配置位于 `/etc/osdir/config.toml`；应用数据位于 `/userdata/ff_os/data/apps/<id>/`。
 
 ## 流程
 

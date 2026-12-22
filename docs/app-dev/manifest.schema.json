@@ -93,7 +93,7 @@
               "type": "string",
               "enum": ["unix", "tcp"],
               "default": "unix",
-              "description": "上游类型：unix（默认，/run/osdir/apps/<id>/app.sock）或 tcp（127.0.0.1 上由 osdir 分配端口）。"
+              "description": "上游类型：unix（默认，/run/ff_os/apps/<id>/app.sock）或 tcp（127.0.0.1 上由 osdir 分配端口）。"
             }
           }
         }
