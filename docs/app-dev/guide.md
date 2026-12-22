@@ -1,6 +1,6 @@
-# osdir 应用开发指南（schemaVersion 1）
+# ffos 应用开发指南（schemaVersion 1）
 
-本文面向为 osdir Web 管理桌面开发应用的人员，说明如何把应用打包成 `.opkg`、安装到桌面、通过统一网关访问，并与桌面宿主（Host Bridge）集成。第一版接口面向**受信应用**（详见“信任边界”一节）。
+本文面向为 ffos Web 管理桌面开发应用的人员，说明如何把应用打包成 `.opkg`、安装到桌面、通过统一网关访问，并与桌面宿主（Host Bridge）集成。第一版接口面向**受信应用**（详见“信任边界”一节）。
 
 ## 1. 应用形态与目录约定
 
@@ -15,8 +15,8 @@ myapp.opkg（tar.gz）
 └─ 其他应用自有文件
 ```
 
-- **纯静态应用**：`manifest.json` 中不写 `service`，osdir 把 `ui/` 作为静态站点托管在 `/apps/<id>/`，要求存在 `ui/index.html`。
-- **带服务应用**：声明 `service`，osdir 生成 systemd 单元 `osdir-app-<id>.service`，用专用非特权系统用户（`osdir-app-<id 前缀 15 位>-<sha256 前 6 位>`，总长不超过 32 字符）在安装目录 `/userdata/ff_os/apps/<id>/` 下启动 `service.command`，并把 `/apps/<id>/*` 反向代理到应用上游。
+- **纯静态应用**：`manifest.json` 中不写 `service`，ffos 把 `ui/` 作为静态站点托管在 `/apps/<id>/`，要求存在 `ui/index.html`。
+- **带服务应用**：声明 `service`，ffos 生成 systemd 单元 `ffos-app-<id>.service`，用专用非特权系统用户（`ffos-app-<id 前缀 15 位>-<sha256 前 6 位>`，总长不超过 32 字符）在安装目录 `/userdata/ff_os/apps/<id>/` 下启动 `service.command`，并把 `/apps/<id>/*` 反向代理到应用上游。
 - 应用包不得要求 root 运行；第一版不支持特权应用。
 
 ## 2. manifest.json 字段
@@ -31,11 +31,13 @@ myapp.opkg（tar.gz）
 | `version` | 是 | 应用版本号，如 `1.0.0`。 |
 | `description` | 否 | 一句话说明。 |
 | `icon` | 是 | 相对包根的图标路径，不得为绝对路径或包含 `..`。 |
+
+桌面与应用中心显示图标时由 ffos 通过 `GET /api/v1/apps/<id>/icon` 读取并返回安装目录中 `icon` 指向的文件（静态/服务应用均适用）；应用后端无需在自身 HTTP 服务中额外托管图标文件。
 | `publisher` | 否 | 发布者标识（团队/合作伙伴）。 |
 | `homepage` | 否 | 可选主页地址。 |
 | `trust` | 否 | 第一版仅支持 `"trusted"`（缺省即 `trusted`）。 |
 | `entry` | 是 | `{ "type": "iframe" \| "url", "path": "/" }`。`iframe` 在桌面窗口打开 `/apps/<id><path>`；`url` 在新标签页打开。`path` 缺省 `/`，必须以 `/` 开头且不含 `..`。 |
-| `service` | 否 | 存在即服务应用：`command` 为 argv 数组，首项是相对安装目录的可执行路径，参数不可包含空白或控制字符，可用 `${OSDIR_APP_*}` 占位符；`upstream.kind` 为 `unix`（缺省）或 `tcp`。 |
+| `service` | 否 | 存在即服务应用：`command` 为 argv 数组，首项是相对安装目录的可执行路径，参数不可包含空白或控制字符，可用 `${FFOS_APP_*}` 占位符；`upstream.kind` 为 `unix`（缺省）或 `tcp`。 |
 
 示例（带服务）：
 
@@ -51,7 +53,7 @@ myapp.opkg（tar.gz）
   "trust": "trusted",
   "entry": { "type": "iframe", "path": "/" },
   "service": {
-    "command": ["bin/myapp", "--port", "${OSDIR_APP_PORT}"],
+    "command": ["bin/myapp", "--port", "${FFOS_APP_PORT}"],
     "upstream": { "kind": "unix" }
   }
 }
@@ -61,17 +63,17 @@ myapp.opkg（tar.gz）
 
 ### 3.1 注入的环境变量
 
-带服务应用启动时由 osdir 注入：
+带服务应用启动时由 ffos 注入：
 
 | 变量 | 含义 |
 | --- | --- |
-| `OSDIR_APP_ID` | 应用 manifest id。 |
-| `OSDIR_APP_DATA_DIR` | 应用持久化数据目录（专用用户可写）。 |
-| `OSDIR_APP_CONFIG_DIR` | 应用配置目录。 |
-| `OSDIR_APP_PORT` | `upstream.kind: "tcp"` 时分配的 `127.0.0.1` 端口。 |
-| `OSDIR_APP_SOCKET` | `upstream.kind: "unix"` 时监听的 Unix socket 路径（`/run/ff_os/apps/<id>/app.sock`）。 |
+| `FFOS_APP_ID` | 应用 manifest id。 |
+| `FFOS_APP_DATA_DIR` | 应用持久化数据目录（专用用户可写）。 |
+| `FFOS_APP_CONFIG_DIR` | 应用配置目录。 |
+| `FFOS_APP_PORT` | `upstream.kind: "tcp"` 时分配的 `127.0.0.1` 端口。 |
+| `FFOS_APP_SOCKET` | `upstream.kind: "unix"` 时监听的 Unix socket 路径（`/run/ff_os/apps/<id>/app.sock`）。 |
 
-应用必须只监听 `OSDIR_APP_SOCKET` 的 Unix socket，或 `127.0.0.1:${OSDIR_APP_PORT}`；不要监听公网地址，浏览器只能经 osdir 网关访问。
+应用必须只监听 `FFOS_APP_SOCKET` 的 Unix socket，或 `127.0.0.1:${FFOS_APP_PORT}`；不要监听公网地址，浏览器只能经 ffos 网关访问。
 
 ### 3.2 统一网关与子路径
 
@@ -79,17 +81,17 @@ myapp.opkg（tar.gz）
 
 - 网关完成会话认证与用户应用访问授权检查后，把前缀 `/apps/<id>` 重写为 `/` 再转发到应用上游；
 - 注入 `X-Forwarded-Prefix: /apps/<id>`；
-- **清洗**客户端传入的全部 `X-Osdir-*`、`X-Forwarded-*`、`Forwarded` 头，防止伪造身份；
-- 注入身份头：`X-Osdir-User-Id`、`X-Osdir-User`、`X-Osdir-Role`、`X-Osdir-App-Id`；
+- **清洗**客户端传入的全部 `X-Ffos-*`、`X-Forwarded-*`、`Forwarded` 头，防止伪造身份；
+- 注入身份头：`X-Ffos-User-Id`、`X-Ffos-User`、`X-Ffos-Role`、`X-Ffos-App-Id`；
 - 支持 HTTP 与 WebSocket 升级（长连接）。
 
 **应用必须支持挂在子路径下**：前端资源使用相对路径（如 `./app.js`、`api/hello`），或从 `X-Forwarded-Prefix` 读取前缀拼出绝对路径；不要在 HTML/JS 中硬编码 `/api/...` 或 `/assets/...` 根路径。
 
 ### 3.3 日志与生命周期
 
-- 日志：`journalctl -u osdir-app-<id>`，应用中心“日志”按钮查看最近行（上限 500 行），请把日志输出到 stdout/stderr。
+- 日志：`journalctl -u ffos-app-<id>`，应用中心“日志”按钮查看最近行（上限 500 行），请把日志输出到 stdout/stderr。
 - 启停/重启/自启由应用中心或 systemd 管理；应用进程崩溃后 systemd 按 `Restart=on-failure` 重启。
-- 应用数据默认保存在 `OSDIR_APP_DATA_DIR`（`/userdata/ff_os/data/apps/<id>/`）；卸载时默认保留，管理员可选择同时删除。
+- 应用数据默认保存在 `FFOS_APP_DATA_DIR`（`/userdata/ff_os/data/apps/<id>/`）；卸载时默认保留，管理员可选择同时删除。
 
 ## 4. 桌面宿主集成（Host Bridge）
 
@@ -97,11 +99,11 @@ iframe 应用与桌面壳同源，通过 `postMessage` 通信。所有消息都�
 
 ### 4.1 壳 → 应用
 
-iframe `load` 完成后，桌面发送 `osdir:context`：
+iframe `load` 完成后，桌面发送 `ffos:context`：
 
 ```json
 {
-  "type": "osdir:context",
+  "type": "ffos:context",
   "v": 1,
   "appId": "com.example.static-hello",
   "user": { "name": "admin", "role": "admin" },
@@ -114,10 +116,10 @@ iframe `load` 完成后，桌面发送 `osdir:context`：
 
 | 消息 | 字段 | 作用 |
 | --- | --- | --- |
-| `osdir:window.setTitle` | `title` | 修改当前应用窗口标题。 |
-| `osdir:notify` | `text`（兼容 `message`） | 发送桌面通知。 |
-| `osdir:resize` | `width`, `height` | 建议窗口尺寸（最小 320×200）。 |
-| `osdir:open` | `url` 或 `appId`（可带 `title`） | 打开 http(s)/站内 URL，或打开另一已安装应用。 |
+| `ffos:window.setTitle` | `title` | 修改当前应用窗口标题。 |
+| `ffos:notify` | `text`（兼容 `message`） | 发送桌面通知。 |
+| `ffos:resize` | `width`, `height` | 建议窗口尺寸（最小 320×200）。 |
+| `ffos:open` | `url` 或 `appId`（可带 `title`） | 打开 http(s)/站内 URL，或打开另一已安装应用。 |
 
 建议携带 `appId`（manifest id）以便多窗口时精确定位：
 
@@ -126,26 +128,26 @@ iframe `load` 完成后，桌面发送 `osdir:context`：
 window.addEventListener('message', (event) => {
   const msg = event.data;
   if (!msg || msg.v !== 1) return;
-  if (msg.type === 'osdir:context') {
+  if (msg.type === 'ffos:context') {
     console.log('当前用户', msg.user.name, msg.user.role);
   }
 });
 
 // 修改窗口标题
 window.parent.postMessage(
-  { type: 'osdir:window.setTitle', v: 1, appId: 'com.example.myapp', title: '新标题' },
+  { type: 'ffos:window.setTitle', v: 1, appId: 'com.example.myapp', title: '新标题' },
   '*',
 );
 
 // 发送通知
 window.parent.postMessage(
-  { type: 'osdir:notify', v: 1, appId: 'com.example.myapp', text: '任务完成' },
+  { type: 'ffos:notify', v: 1, appId: 'com.example.myapp', text: '任务完成' },
   '*',
 );
 
 // 请求调整窗口大小
 window.parent.postMessage(
-  { type: 'osdir:resize', v: 1, appId: 'com.example.myapp', width: 1000, height: 680 },
+  { type: 'ffos:resize', v: 1, appId: 'com.example.myapp', width: 1000, height: 680 },
   '*',
 );
 ```
@@ -167,17 +169,17 @@ window.parent.postMessage(
 参考 [`examples/apps/service-demo`](../../examples/apps/service-demo)：
 
 - `manifest.json` 声明 `service.command: ["bin/server"]`、`upstream.kind: "unix"`；
-- `server/main.go` 读取 `OSDIR_APP_SOCKET` 监听 Unix socket，`/` 返回页面（读取 `X-Osdir-User` 显示当前用户），`/api/hello` 返回 JSON `{"app":"service-demo","user":"..."}`；
+- `server/main.go` 读取 `FFOS_APP_SOCKET` 监听 Unix socket，`/` 返回页面（读取 `X-Ffos-User` 显示当前用户），`/api/hello` 返回 JSON `{"app":"service-demo","user":"..."}`；
 - 页面通过相对路径 `fetch('api/hello')` 访问接口，自动适配 `/apps/<id>/` 子路径。
 
-本地开发时可在应用目录直接运行（未设置 `OSDIR_APP_SOCKET` 时示例默认监听 `127.0.0.1:8080` 或 `OSDIR_APP_PORT`），并用代理模拟网关注入身份头——**此方式仅用于本地开发，生产环境由 osdir 网关注入**。
+本地开发时可在应用目录直接运行（未设置 `FFOS_APP_SOCKET` 时示例默认监听 `127.0.0.1:8080` 或 `FFOS_APP_PORT`），并用代理模拟网关注入身份头——**此方式仅用于本地开发，生产环境由 ffos 网关注入**。
 
-### 5.3 独立工程与 osdir-app CLI
+### 5.3 独立工程与 ffos-app CLI
 
-在 osdir 仓库外开发应用，可复制根目录的 [`app-template/`](../../app-template/README.md) 或运行
-`osdir-app init <dir> --id <id> --name <name> [--kind service|static]` 生成独立工程；
-使用 `osdir-app validate`、`osdir-app pack` 与 `osdir-app dev` 完成校验、打包和本地网关代理调试。
-完整说明见 [独立应用工程与 osdir-app CLI](independent-project.md)。
+在 ffos 仓库外开发应用，可复制根目录的 [`app-template/`](../../app-template/README.md) 或运行
+`ffos-app init <dir> --id <id> --name <name> [--kind service|static]` 生成独立工程；
+使用 `ffos-app validate`、`ffos-app pack` 与 `ffos-app dev` 完成校验、打包和本地网关代理调试。
+完整说明见 [独立应用工程与 ffos-app CLI](independent-project.md)。
 
 ## 6. 打包、安装与调试
 
@@ -202,12 +204,12 @@ scripts/pack-app.sh examples/apps/service-demo build/service-demo.opkg
 
 - 安装后从桌面图标或开始菜单打开，窗口 URL 为 `/apps/<id>/`（或 `entry.path`）。
 - 浏览器开发者工具可查看 `postMessage`、网络请求（应全部位于 `/apps/<id>/` 前缀下）。
-- 服务应用在应用中心查看日志；本地可运行 `journalctl -u osdir-app-<id> -f`。
+- 服务应用在应用中心查看日志；本地可运行 `journalctl -u ffos-app-<id> -f`。
 - 修改后重新打包并卸载/安装（或直接覆盖安装前先卸载旧版本）。
 
 ## 7. 信任边界与安全说明
 
-- 第一版 iframe 应用与 osdir 同源（`/apps/<id>/`），同源脚本拥有与桌面页相同的 Cookie 与 API 访问能力；`sandbox="allow-scripts allow-same-origin allow-forms allow-downloads"` 无法阻止恶意同源脚本读取会话或调用 `/api/v1`。
+- 第一版 iframe 应用与 ffos 同源（`/apps/<id>/`），同源脚本拥有与桌面页相同的 Cookie 与 API 访问能力；`sandbox="allow-scripts allow-same-origin allow-forms allow-downloads"` 无法阻止恶意同源脚本读取会话或调用 `/api/v1`。
 - 因此应用开发接口只面向**受信应用**（我方应用、内部团队或经认证的合作伙伴，管理员安装即视为信任），manifest 标记 `trust: "trusted"`。
 - **不要**把第一版用于任意不可信第三方代码。未来公开生态需要先增加源隔离（独立子域或等价机制 + 短时启动票据/应用级身份），再扩展 manifest 与网关。
 
@@ -216,8 +218,8 @@ scripts/pack-app.sh examples/apps/service-demo build/service-demo.opkg
 | 现象 | 可能原因 | 处理 |
 | --- | --- | --- |
 | 页面样式/接口 404 | 硬编码 `/assets/...` 或 `/api/...`，挂在 `/apps/<id>/` 子路径后丢失前缀 | 使用相对路径或读取 `X-Forwarded-Prefix`。 |
-| 服务应用启动失败或网关 502 | 未监听 `OSDIR_APP_SOCKET` 指定的 Unix socket，或监听地址/端口不对 | 检查 `OSDIR_APP_SOCKET` / `OSDIR_APP_PORT` 环境变量与日志。 |
+| 服务应用启动失败或网关 502 | 未监听 `FFOS_APP_SOCKET` 指定的 Unix socket，或监听地址/端口不对 | 检查 `FFOS_APP_SOCKET` / `FFOS_APP_PORT` 环境变量与日志。 |
 | 安装被拒 `APP_PACKAGE_INVALID` | 包缺 `manifest.json`、静态应用缺 `ui/index.html`、含 `..`/绝对路径/符号链接或超过 200 MiB | 用 `scripts/pack-app.sh` 重新打包，检查包内容。 |
 | 安装被拒 `APP_COMMAND_INVALID` | `service.command` 为空、首项为绝对路径或含 `..`，参数含空白/控制字符 | 使用相对路径，复杂参数拆成 argv 元素。 |
-| `osdir:notify`/`setTitle` 无效 | 未带 `v: 1`，或 `appId` 与 manifest id 不一致 | 按第 4 节格式发送消息。 |
+| `ffos:notify`/`setTitle` 无效 | 未带 `v: 1`，或 `appId` 与 manifest id 不一致 | 按第 4 节格式发送消息。 |
 | 普通用户看不到应用 | 未授权 | 管理员在应用中心“允许用户”填写用户 ID。 |

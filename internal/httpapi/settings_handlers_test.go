@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"osdir/internal/httpapi"
-	"osdir/internal/metrics"
+	"ffos/internal/httpapi"
+	"ffos/internal/metrics"
 )
 
 // settingsResponse 是 GET/PATCH /settings 的响应体。

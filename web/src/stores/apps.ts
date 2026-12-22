@@ -16,6 +16,11 @@ import {
 } from '../api/apps'
 import type { AppDef } from '../apps/registry'
 
+/** 已安装应用图标接口地址（后端从安装目录 manifest.icon 安全读取）。 */
+export function appIconURL(id: string): string {
+  return `/api/v1/apps/${encodeURIComponent(id)}/icon`
+}
+
 /**
  * 把后端 AppView 转为桌面可安装的 iframe AppDef。
  * id 统一加 "app:" 前缀避免与内置应用冲突；entry.path 为 "/" 时 URL 保留尾斜杠，
@@ -28,6 +33,7 @@ export function getIframeAppDef(app: AppView): AppDef {
     id: `app:${app.id}`,
     title: app.name,
     icon: app.icon || '🧩',
+    iconUrl: appIconURL(app.id),
     kind: app.entry?.type === 'url' ? 'url' : 'iframe',
     url: `/apps/${app.id}${suffix}`,
     defaultWidth: 960,

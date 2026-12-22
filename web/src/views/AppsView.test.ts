@@ -7,10 +7,14 @@ import { useAppsStore } from '../stores/apps'
 import { useAuthStore } from '../stores/auth'
 import type { AppView } from '../api/apps'
 
-// mock 应用 store，验证 AppsView 的渲染与用户交互。
-vi.mock('../stores/apps', () => ({
-  useAppsStore: vi.fn(),
-}))
+// mock 应用 store，验证 AppsView 的渲染与用户交互；保留真实 appIconURL。
+vi.mock('../stores/apps', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../stores/apps')>()
+  return {
+    ...actual,
+    useAppsStore: vi.fn(),
+  }
+})
 
 const mockedUseAppsStore = vi.mocked(useAppsStore)
 
@@ -70,6 +74,9 @@ describe('AppsView', () => {
     const text = wrapper.text()
     expect(text).toContain('Demo App')
     expect(text).toContain('2.0.0')
+    const iconImg = wrapper.find('[data-testid="app-row-com.example.app"] img')
+    expect(iconImg.exists()).toBe(true)
+    expect(iconImg.attributes('src')).toBe('/api/v1/apps/com.example.app/icon')
     expect(wrapper.find('[data-testid="app-status-com.example.app"]').text()).toContain('运行中')
     expect(wrapper.find('[data-testid="app-status-com.example.static"]').text()).toContain('静态')
   })

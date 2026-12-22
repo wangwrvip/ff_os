@@ -7,7 +7,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"osdir/internal/metrics"
+	"ffos/internal/metrics"
 )
 
 // WebSocket 连接与心跳常量。

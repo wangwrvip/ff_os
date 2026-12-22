@@ -375,6 +375,13 @@ onMounted(() => {
     <div v-if="error" class="panel-error" data-testid="files-error">加载失败：{{ error }}</div>
     <div v-if="searchError" class="panel-error">搜索失败：{{ searchError }}</div>
     <div v-if="loading" class="files-loading">加载中…</div>
+    <p
+      v-if="!loading && !error && roots.length === 0"
+      class="empty-hint"
+      data-testid="files-empty"
+    >
+      暂无可用文件空间，请联系管理员在系统设置中授权。
+    </p>
 
     <div v-if="searchResult" class="search-results" data-testid="search-results">
       <h3>搜索结果（{{ searchResult.items.length }}）</h3>
@@ -389,7 +396,7 @@ onMounted(() => {
       </p>
     </div>
 
-    <table class="data-table" data-testid="files-table">
+    <table v-if="roots.length > 0" class="data-table" data-testid="files-table">
       <thead>
         <tr>
           <th>名称</th>

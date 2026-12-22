@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -55,129 +57,123 @@ func (e *testEnv) uploadFile(cookie *http.Cookie, csrf string, rootID int64, dir
 	return rec
 }
 
-// TestFileRootsManagementAndAuth 验证文件根管理与用户授权接口的权限、校验与级联。
-func TestFileRootsManagementAndAuth(t *testing.T) {
+// TestFixedFileRootAndUserAuth 验证文件根固定为 <data_root>/files、任意路径根管理接口已移除，
+// 普通用户默认无文件权限，以及管理员对固定根的 rw/ro 授权、撤销与审计。
+func TestFixedFileRootAndUserAuth(t *testing.T) {
 	env := newEnv(t, nil)
 	adminCookie, adminCSRF := env.setupAdmin()
 	aliceID := env.createUserViaAPI(adminCookie, adminCSRF, "alice", "alicepass1", "user")
 	aliceCookie, aliceCSRF := env.login("alice", "alicepass1")
-	rootDir := t.TempDir()
+	fixedDir := filepath.Join(env.dir, "files")
 
-	// 创建根。
-	rec := env.request(http.MethodPost, "/api/v1/file-roots", map[string]string{
-		"name": "docs", "path": rootDir,
-	}, adminCookie, adminCSRF)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("POST /file-roots status = %d body=%s", rec.Code, rec.Body.String())
-	}
-	var created struct {
-		ID     int64  `json:"id"`
-		Name   string `json:"name"`
-		Path   string `json:"path"`
-		Access string `json:"access"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
-		t.Fatalf("decode created root: %v", err)
-	}
-	if created.ID == 0 || created.Name != "docs" || created.Path != rootDir || created.Access != "rw" {
-		t.Fatalf("created root = %+v", created)
-	}
-
-	// 输入校验：相对路径、不存在目录、重复路径。
-	for name, body := range map[string]map[string]string{
-		"relative": {"name": "x", "path": "relative/path"},
-		"missing":  {"name": "x", "path": rootDir + "/missing"},
-		"empty":    {"name": "", "path": rootDir},
-	} {
-		rec = env.request(http.MethodPost, "/api/v1/file-roots", body, adminCookie, adminCSRF)
-		if rec.Code != http.StatusBadRequest {
-			t.Errorf("%s status = %d body=%s, want 400", name, rec.Code, rec.Body.String())
-		}
-	}
-	rec = env.request(http.MethodPost, "/api/v1/file-roots", map[string]string{
-		"name": "dup", "path": rootDir,
-	}, adminCookie, adminCSRF)
-	if rec.Code != http.StatusConflict {
-		t.Errorf("duplicate root status = %d body=%s, want 409", rec.Code, rec.Body.String())
-	}
-
-	// 管理员列表与更新。
-	rec = env.request(http.MethodGet, "/api/v1/file-roots", nil, adminCookie, "")
+	// 管理员读取固定根：唯一、路径为 <data_root>/files、实际目录已创建。
+	rec := env.request(http.MethodGet, "/api/v1/files/roots", nil, adminCookie, "")
 	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /file-roots status = %d", rec.Code)
-	}
-	var listed struct {
-		Roots []struct {
-			ID     int64  `json:"id"`
-			Name   string `json:"name"`
-			Access string `json:"access"`
-		} `json:"roots"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &listed); err != nil || len(listed.Roots) != 1 || listed.Roots[0].ID != created.ID {
-		t.Fatalf("listed roots = %+v err=%v", listed, err)
-	}
-	rec = env.request(http.MethodPatch, "/api/v1/file-roots/"+itoa(created.ID), map[string]string{"name": "documents"}, adminCookie, adminCSRF)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("PATCH root status = %d body=%s", rec.Code, rec.Body.String())
-	}
-	rec = env.request(http.MethodPatch, "/api/v1/file-roots/9999", map[string]string{"name": "x"}, adminCookie, adminCSRF)
-	if rec.Code != http.StatusNotFound {
-		t.Errorf("PATCH missing root status = %d, want 404", rec.Code)
-	}
-
-	// 普通用户禁止根管理；未授权时 /files/roots 为空。
-	for _, tc := range []struct {
-		method, path string
-		body         any
-	}{
-		{http.MethodGet, "/api/v1/file-roots", nil},
-		{http.MethodPost, "/api/v1/file-roots", map[string]string{"name": "x", "path": rootDir}},
-	} {
-		rec = env.request(tc.method, tc.path, tc.body, aliceCookie, aliceCSRF)
-		if rec.Code != http.StatusForbidden {
-			t.Errorf("user %s %s status = %d, want 403", tc.method, tc.path, rec.Code)
-		}
-	}
-	rec = env.request(http.MethodGet, "/api/v1/files/roots", nil, aliceCookie, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("alice GET /files/roots status = %d", rec.Code)
+		t.Fatalf("admin GET /files/roots status = %d body=%s", rec.Code, rec.Body.String())
 	}
 	var rootsResp struct {
 		Roots []struct {
 			ID     int64  `json:"id"`
+			Name   string `json:"name"`
+			Path   string `json:"path"`
 			Access string `json:"access"`
 		} `json:"roots"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &rootsResp); err != nil {
+		t.Fatalf("decode roots: %v", err)
+	}
+	if len(rootsResp.Roots) != 1 || rootsResp.Roots[0].Path != fixedDir || rootsResp.Roots[0].Access != "rw" {
+		t.Fatalf("admin roots = %+v, want single fixed %q rw", rootsResp.Roots, fixedDir)
+	}
+	rootID := rootsResp.Roots[0].ID
+	if info, err := os.Stat(fixedDir); err != nil || !info.IsDir() {
+		t.Fatalf("fixed dir stat = %+v err=%v", info, err)
+	}
+	// 管理员只读查询 /file-roots 也返回唯一固定根。
+	rec = env.request(http.MethodGet, "/api/v1/file-roots", nil, adminCookie, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /file-roots status = %d", rec.Code)
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &rootsResp); err != nil || len(rootsResp.Roots) != 1 || rootsResp.Roots[0].ID != rootID {
+		t.Fatalf("GET /file-roots = %+v err=%v", rootsResp.Roots, err)
+	}
+
+	// 任意路径根的增改删接口不再提供（POST 405 / PATCH、DELETE 404 或 405）。
+	otherDir := t.TempDir()
+	rec = env.request(http.MethodPost, "/api/v1/file-roots", map[string]string{
+		"name": "docs", "path": otherDir,
+	}, adminCookie, adminCSRF)
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST /file-roots status = %d body=%s, want 405", rec.Code, rec.Body.String())
+	}
+	rec = env.request(http.MethodPatch, "/api/v1/file-roots/"+itoa(rootID), map[string]string{"path": otherDir}, adminCookie, adminCSRF)
+	if rec.Code != http.StatusNotFound && rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("PATCH /file-roots/{id} status = %d body=%s, want 404/405", rec.Code, rec.Body.String())
+	}
+	rec = env.request(http.MethodDelete, "/api/v1/file-roots/"+itoa(rootID), nil, adminCookie, adminCSRF)
+	if rec.Code != http.StatusNotFound && rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("DELETE /file-roots/{id} status = %d body=%s, want 404/405", rec.Code, rec.Body.String())
+	}
+	rec = env.request(http.MethodPost, "/api/v1/file-roots", map[string]string{
+		"name": "docs", "path": otherDir,
+	}, adminCookie, "")
+	if rec.Code >= 200 && rec.Code < 300 {
+		t.Errorf("POST /file-roots without CSRF must not succeed: %d", rec.Code)
+	}
+
+	// 普通用户默认无文件权限：/files/roots 为空，列表请求 403。
+	rec = env.request(http.MethodGet, "/api/v1/files/roots", nil, aliceCookie, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("alice GET /files/roots status = %d body=%s", rec.Code, rec.Body.String())
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &rootsResp)
 	if len(rootsResp.Roots) != 0 {
 		t.Errorf("alice roots before grant = %+v", rootsResp.Roots)
 	}
-
-	// 管理员给 alice 授权 rw；非法 access/rootId 被拒。
-	rec = env.request(http.MethodPut, "/api/v1/users/"+itoa(aliceID)+"/file-roots", map[string]any{
-		"roots": []map[string]any{{"rootId": created.ID, "access": "rw"}},
-	}, adminCookie, adminCSRF)
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("PUT user file-roots status = %d body=%s", rec.Code, rec.Body.String())
+	rec = env.request(http.MethodGet, fmt.Sprintf("/api/v1/files/list?rootId=%d&path=", rootID), nil, aliceCookie, "")
+	if rec.Code != http.StatusForbidden || errorCode(t, rec) != "FILES_FORBIDDEN" {
+		t.Errorf("alice list before grant status = %d body=%s", rec.Code, rec.Body.String())
 	}
+	// 普通用户禁止访问管理员文件根列表。
+	rec = env.request(http.MethodGet, "/api/v1/file-roots", nil, aliceCookie, "")
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("alice GET /file-roots status = %d, want 403", rec.Code)
+	}
+
+	// 授权校验：非法 access、非固定根 id 被拒。
 	rec = env.request(http.MethodPut, "/api/v1/users/"+itoa(aliceID)+"/file-roots", map[string]any{
-		"roots": []map[string]any{{"rootId": created.ID, "access": "admin"}},
+		"roots": []map[string]any{{"rootId": rootID, "access": "admin"}},
 	}, adminCookie, adminCSRF)
 	if rec.Code != http.StatusBadRequest {
-		t.Errorf("invalid access status = %d, want 400", rec.Code)
+		t.Errorf("invalid access status = %d body=%s, want 400", rec.Code, rec.Body.String())
 	}
 	rec = env.request(http.MethodPut, "/api/v1/users/"+itoa(aliceID)+"/file-roots", map[string]any{
 		"roots": []map[string]any{{"rootId": 9999, "access": "rw"}},
 	}, adminCookie, adminCSRF)
 	if rec.Code != http.StatusBadRequest {
-		t.Errorf("unknown rootId status = %d, want 400", rec.Code)
+		t.Errorf("unknown rootId status = %d body=%s, want 400", rec.Code, rec.Body.String())
+	}
+	// 缺少 CSRF 的授权写请求被拒绝。
+	rec = env.request(http.MethodPut, "/api/v1/users/"+itoa(aliceID)+"/file-roots", map[string]any{
+		"roots": []map[string]any{{"rootId": rootID, "access": "rw"}},
+	}, adminCookie, "")
+	if rec.Code != http.StatusForbidden || errorCode(t, rec) != "CSRF_INVALID" {
+		t.Errorf("grant missing CSRF status = %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// 授权 rw：普通用户可见固定根并能执行文件操作。
+	rec = env.request(http.MethodPut, "/api/v1/users/"+itoa(aliceID)+"/file-roots", map[string]any{
+		"roots": []map[string]any{{"rootId": rootID, "access": "rw"}},
+	}, adminCookie, adminCSRF)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("grant rw status = %d body=%s", rec.Code, rec.Body.String())
 	}
 	rec = env.request(http.MethodGet, "/api/v1/files/roots", nil, aliceCookie, "")
 	_ = json.Unmarshal(rec.Body.Bytes(), &rootsResp)
-	if len(rootsResp.Roots) != 1 || rootsResp.Roots[0].ID != created.ID || rootsResp.Roots[0].Access != "rw" {
+	if len(rootsResp.Roots) != 1 || rootsResp.Roots[0].ID != rootID || rootsResp.Roots[0].Path != fixedDir || rootsResp.Roots[0].Access != "rw" {
 		t.Fatalf("alice roots after grant = %+v", rootsResp.Roots)
 	}
-	// 管理员查询用户当前授权（GET /users/{id}/file-roots）。
+	// 管理员查询用户当前授权。
 	rec = env.request(http.MethodGet, "/api/v1/users/"+itoa(aliceID)+"/file-roots", nil, adminCookie, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET user file-roots status = %d body=%s", rec.Code, rec.Body.String())
@@ -191,55 +187,59 @@ func TestFileRootsManagementAndAuth(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &userGrants); err != nil {
 		t.Fatalf("decode user grants: %v", err)
 	}
-	if len(userGrants.Roots) != 1 || userGrants.Roots[0].RootID != created.ID || userGrants.Roots[0].Access != "rw" {
+	if len(userGrants.Roots) != 1 || userGrants.Roots[0].RootID != rootID || userGrants.Roots[0].Access != "rw" {
 		t.Errorf("GET user file-roots = %+v", userGrants.Roots)
 	}
-	// 改为只读后写操作 403。
+	rec = env.request(http.MethodPost, "/api/v1/files/mkdir", map[string]any{
+		"rootId": rootID, "path": "newdir",
+	}, aliceCookie, aliceCSRF)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("rw mkdir status = %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// 改为只读后写操作 403，读取仍可用。
 	rec = env.request(http.MethodPut, "/api/v1/users/"+itoa(aliceID)+"/file-roots", map[string]any{
-		"roots": []map[string]any{{"rootId": created.ID, "access": "ro"}},
+		"roots": []map[string]any{{"rootId": rootID, "access": "ro"}},
 	}, adminCookie, adminCSRF)
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("PUT ro status = %d", rec.Code)
 	}
 	rec = env.request(http.MethodPost, "/api/v1/files/mkdir", map[string]any{
-		"rootId": created.ID, "path": "newdir",
+		"rootId": rootID, "path": "rodir",
 	}, aliceCookie, aliceCSRF)
 	if rec.Code != http.StatusForbidden || errorCode(t, rec) != "FILES_FORBIDDEN" {
 		t.Errorf("ro mkdir status = %d body=%s", rec.Code, rec.Body.String())
 	}
-
-	// 写接口缺少 CSRF 被拒。
-	rec = env.request(http.MethodPost, "/api/v1/file-roots", map[string]string{
-		"name": "x", "path": rootDir,
-	}, adminCookie, "")
-	if rec.Code != http.StatusForbidden || errorCode(t, rec) != "CSRF_INVALID" {
-		t.Errorf("missing CSRF status = %d body=%s", rec.Code, rec.Body.String())
+	rec = env.request(http.MethodGet, fmt.Sprintf("/api/v1/files/list?rootId=%d&path=", rootID), nil, aliceCookie, "")
+	if rec.Code != http.StatusOK {
+		t.Errorf("ro list status = %d body=%s", rec.Code, rec.Body.String())
 	}
 
-	// 删除根级联用户授权。
-	rec = env.request(http.MethodDelete, "/api/v1/file-roots/"+itoa(created.ID), nil, adminCookie, adminCSRF)
+	// 撤销授权（空列表）后不可见且不可访问。
+	rec = env.request(http.MethodPut, "/api/v1/users/"+itoa(aliceID)+"/file-roots", map[string]any{
+		"roots": []map[string]any{},
+	}, adminCookie, adminCSRF)
 	if rec.Code != http.StatusNoContent {
-		t.Fatalf("DELETE root status = %d body=%s", rec.Code, rec.Body.String())
+		t.Fatalf("revoke status = %d body=%s", rec.Code, rec.Body.String())
 	}
 	rec = env.request(http.MethodGet, "/api/v1/files/roots", nil, aliceCookie, "")
 	_ = json.Unmarshal(rec.Body.Bytes(), &rootsResp)
 	if len(rootsResp.Roots) != 0 {
-		t.Errorf("alice roots after root delete = %+v", rootsResp.Roots)
-	}
-	rec = env.request(http.MethodDelete, "/api/v1/file-roots/"+itoa(created.ID), nil, adminCookie, adminCSRF)
-	if rec.Code != http.StatusNotFound {
-		t.Errorf("DELETE missing root status = %d, want 404", rec.Code)
+		t.Errorf("alice roots after revoke = %+v", rootsResp.Roots)
 	}
 
-	// 权限变更（文件根增改删与用户授权）必须写审计日志。
+	// 用户授权变更写审计日志；任意路径根管理动作不再产生。
 	rec = env.request(http.MethodGet, "/api/v1/audit/logs?limit=100", nil, adminCookie, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("audit logs status = %d", rec.Code)
 	}
 	auditBody := rec.Body.String()
-	for _, action := range []string{"file_root.create", "file_root.update", "file_root.delete", "user.file_roots.update"} {
-		if !strings.Contains(auditBody, action) {
-			t.Errorf("audit logs missing permission action %q", action)
+	if !strings.Contains(auditBody, "user.file_roots.update") {
+		t.Error("audit logs missing user.file_roots.update")
+	}
+	for _, action := range []string{"file_root.create", "file_root.update", "file_root.delete"} {
+		if strings.Contains(auditBody, action) {
+			t.Errorf("audit logs unexpectedly contains removed action %q", action)
 		}
 	}
 }
@@ -251,19 +251,22 @@ func TestFileOperationsHTTP(t *testing.T) {
 	adminCookie, adminCSRF := env.setupAdmin()
 	aliceID := env.createUserViaAPI(adminCookie, adminCSRF, "alice", "alicepass1", "user")
 	aliceCookie, aliceCSRF := env.login("alice", "alicepass1")
-	rootDir := t.TempDir()
+	fixedDir := filepath.Join(env.dir, "files")
 
-	rec := env.request(http.MethodPost, "/api/v1/file-roots", map[string]string{
-		"name": "docs", "path": rootDir,
-	}, adminCookie, adminCSRF)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create root status = %d body=%s", rec.Code, rec.Body.String())
+	rec := env.request(http.MethodGet, "/api/v1/files/roots", nil, adminCookie, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /files/roots status = %d body=%s", rec.Code, rec.Body.String())
 	}
 	var created struct {
-		ID int64 `json:"id"`
+		Roots []struct {
+			ID   int64  `json:"id"`
+			Path string `json:"path"`
+		} `json:"roots"`
 	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &created)
-	rootID := created.ID
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil || len(created.Roots) != 1 || created.Roots[0].Path != fixedDir {
+		t.Fatalf("fixed roots = %+v err=%v, want %q", created.Roots, err, fixedDir)
+	}
+	rootID := created.Roots[0].ID
 
 	rec = env.request(http.MethodPut, "/api/v1/users/"+itoa(aliceID)+"/file-roots", map[string]any{
 		"roots": []map[string]any{{"rootId": rootID, "access": "rw"}},

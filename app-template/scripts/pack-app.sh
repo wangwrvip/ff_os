@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 将应用目录打包为 .opkg（tar.gz），manifest.json 位于包根。
 # 用法：scripts/pack-app.sh <app-dir> <output.opkg>
-# 排除 .git、node_modules、dist、.osdir-dev 与 *.opkg；拒绝未构建的服务占位符。
+# 排除 .git、node_modules、dist、.ffos-dev 与 *.opkg；拒绝未构建的服务占位符。
 set -euo pipefail
 
 if [ "$#" -ne 2 ]; then
@@ -20,7 +20,7 @@ if [ ! -f "$APP_DIR/manifest.json" ]; then
   echo "错误：应用目录缺少 manifest.json：$APP_DIR" >&2
   exit 1
 fi
-if [ -f "$APP_DIR/bin/server" ] && grep -q "osdir-app-unbuilt-placeholder" "$APP_DIR/bin/server" 2>/dev/null; then
+if [ -f "$APP_DIR/bin/server" ] && grep -q "ffos-app-unbuilt-placeholder" "$APP_DIR/bin/server" 2>/dev/null; then
   echo "错误：bin/server 尚未构建，请先执行 make build" >&2
   exit 1
 fi
@@ -38,7 +38,7 @@ OUT_ABS="$(cd "$OUT_DIR" && pwd)/$(basename "$OUTPUT")"
     exit 1
   fi
   tar -czf "$OUT_ABS" \
-    --exclude='.git' --exclude='node_modules' --exclude='dist' --exclude='.osdir-dev' \
+    --exclude='.git' --exclude='node_modules' --exclude='dist' --exclude='.ffos-dev' \
     --exclude='*.opkg' -- "${entries[@]}"
 )
 

@@ -16,12 +16,12 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"osdir/internal/apps"
-	"osdir/internal/auth"
-	"osdir/internal/config"
-	"osdir/internal/gateway"
-	"osdir/internal/httpapi"
-	"osdir/internal/store"
+	"ffos/internal/apps"
+	"ffos/internal/auth"
+	"ffos/internal/config"
+	"ffos/internal/gateway"
+	"ffos/internal/httpapi"
+	"ffos/internal/store"
 )
 
 // fakeChecker 是可编程的 TargetChecker：targets 按 appID 返回或返回错误。
@@ -80,10 +80,10 @@ func TestProxyStripsPrefixSanitizesHeadersAndInjectsIdentity(t *testing.T) {
 	makeReq := func(target string) *http.Request {
 		req := httptest.NewRequest(http.MethodGet, target, nil)
 		req.RemoteAddr = "192.0.2.10:12345"
-		req.Header.Set("Cookie", "osdir_session=secret-session")
-		req.Header.Set("X-Osdir-User", "evil")
-		req.Header.Set("X-Osdir-Role", "superadmin")
-		req.Header.Set("X-Osdir-User-Id", "999")
+		req.Header.Set("Cookie", "ffos_session=secret-session")
+		req.Header.Set("X-Ffos-User", "evil")
+		req.Header.Set("X-Ffos-Role", "superadmin")
+		req.Header.Set("X-Ffos-User-Id", "999")
 		req.Header.Set("X-Forwarded-For", "203.0.113.99")
 		req.Header.Set("X-Forwarded-Prefix", "/evil")
 		req.Header.Set("X-Custom", "keep-me")
@@ -105,17 +105,17 @@ func TestProxyStripsPrefixSanitizesHeadersAndInjectsIdentity(t *testing.T) {
 	if first.rawQuery != "x=1" {
 		t.Errorf("upstream query = %q, want x=1", first.rawQuery)
 	}
-	if first.header.Get("X-Osdir-User") != "admin" {
-		t.Errorf("X-Osdir-User = %q, want admin", first.header.Get("X-Osdir-User"))
+	if first.header.Get("X-Ffos-User") != "admin" {
+		t.Errorf("X-Ffos-User = %q, want admin", first.header.Get("X-Ffos-User"))
 	}
-	if first.header.Get("X-Osdir-Role") != "admin" {
-		t.Errorf("X-Osdir-Role = %q, want admin", first.header.Get("X-Osdir-Role"))
+	if first.header.Get("X-Ffos-Role") != "admin" {
+		t.Errorf("X-Ffos-Role = %q, want admin", first.header.Get("X-Ffos-Role"))
 	}
-	if first.header.Get("X-Osdir-User-Id") != "7" {
-		t.Errorf("X-Osdir-User-Id = %q, want 7", first.header.Get("X-Osdir-User-Id"))
+	if first.header.Get("X-Ffos-User-Id") != "7" {
+		t.Errorf("X-Ffos-User-Id = %q, want 7", first.header.Get("X-Ffos-User-Id"))
 	}
-	if first.header.Get("X-Osdir-App-Id") != "foo" {
-		t.Errorf("X-Osdir-App-Id = %q, want foo", first.header.Get("X-Osdir-App-Id"))
+	if first.header.Get("X-Ffos-App-Id") != "foo" {
+		t.Errorf("X-Ffos-App-Id = %q, want foo", first.header.Get("X-Ffos-App-Id"))
 	}
 	if first.header.Get("X-Forwarded-Prefix") != "/apps/foo" {
 		t.Errorf("X-Forwarded-Prefix = %q, want /apps/foo", first.header.Get("X-Forwarded-Prefix"))
@@ -327,7 +327,7 @@ func (noopLifecycle) Logs(context.Context, string, int) (string, error) { return
 func newGatewayTestServer(t *testing.T) *gatewayTestServer {
 	t.Helper()
 	base := t.TempDir()
-	db, err := store.Open(filepath.Join(base, "osdir.db"))
+	db, err := store.Open(filepath.Join(base, "ffos.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -373,7 +373,7 @@ func (s *gatewayTestServer) setupAdmin(t *testing.T) *http.Cookie {
 		t.Fatalf("setup status = %d", resp.StatusCode)
 	}
 	for _, cookie := range resp.Cookies() {
-		if cookie.Name == "osdir_session" {
+		if cookie.Name == "ffos_session" {
 			return cookie
 		}
 	}
@@ -433,7 +433,7 @@ func TestHTTPGatewayAuthAndErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	req, _ := http.NewRequest(http.MethodGet, env.ts.URL+"/apps/com.example.app/", nil)
-	req.AddCookie(&http.Cookie{Name: "osdir_session", Value: rawToken})
+	req.AddCookie(&http.Cookie{Name: "ffos_session", Value: rawToken})
 	resp, err = http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -471,9 +471,9 @@ func TestGatewayWebSocketThroughWholeServer(t *testing.T) {
 			return
 		}
 		mu.Lock()
-		gotUser = r.Header.Get("X-Osdir-User")
-		gotRole = r.Header.Get("X-Osdir-Role")
-		gotAppID = r.Header.Get("X-Osdir-App-Id")
+		gotUser = r.Header.Get("X-Ffos-User")
+		gotRole = r.Header.Get("X-Ffos-Role")
+		gotAppID = r.Header.Get("X-Ffos-App-Id")
 		mu.Unlock()
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {

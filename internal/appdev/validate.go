@@ -1,6 +1,6 @@
-// Package appdev 实现 osdir 独立应用开发配套：工程初始化、目录校验、
-// .opkg 打包与本地开发代理（模拟 osdir 统一网关和身份头）。
-// 本包只服务开发期工具 osdir-app，不改变 osdir 运行时契约。
+// Package appdev 实现 ffos 独立应用开发配套：工程初始化、目录校验、
+// .opkg 打包与本地开发代理（模拟 ffos 统一网关和身份头）。
+// 本包只服务开发期工具 ffos-app，不改变 ffos 运行时契约。
 package appdev
 
 import (
@@ -10,10 +10,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"osdir/internal/apps"
+	"ffos/internal/apps"
 )
 
-// ValidateResult 是 osdir-app validate 的校验结果。
+// ValidateResult 是 ffos-app validate 的校验结果。
 // Manifest 为成功解析后的清单（解析失败时为零值）；
 // Errors 为阻塞性问题（任一存在即校验失败）；Warnings 为不阻塞提示。
 type ValidateResult struct {
@@ -27,8 +27,8 @@ func (r *ValidateResult) addError(format string, args ...any) {
 	r.Errors = append(r.Errors, fmt.Sprintf(format, args...))
 }
 
-// ValidateDir 校验一个应用源码/安装目录是否符合 osdir 应用契约：
-// - manifest.json 存在并通过与 osdir 服务端一致的 apps.ParseManifest 规则；
+// ValidateDir 校验一个应用源码/安装目录是否符合 ffos 应用契约：
+// - manifest.json 存在并通过与 ffos 服务端一致的 apps.ParseManifest 规则；
 // - manifest.icon 指向包内常规文件，解析符号链接后不得逃出应用目录；
 // - 静态应用（无 service）必须存在 ui/index.html 常规文件；
 // - 服务应用 service.command[0] 必须指向包内存在且可执行的常规文件；

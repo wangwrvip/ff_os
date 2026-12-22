@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"osdir/internal/store"
+	"ffos/internal/store"
 )
 
 // newHistoryDB 创建带迁移的临时 SQLite 数据库。

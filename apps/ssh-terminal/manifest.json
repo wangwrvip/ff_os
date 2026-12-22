@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "com.example.ssh-terminal",
+  "name": "SSH 终端",
+  "version": "1.0.0",
+  "description": "通过浏览器连接本机或远程设备的 SSH 终端",
+  "icon": "icon.svg",
+  "publisher": "ffos",
+  "trust": "trusted",
+  "entry": {
+    "type": "iframe",
+    "path": "/"
+  },
+  "service": {
+    "command": [
+      "bin/ssh-terminal"
+    ],
+    "upstream": {
+      "kind": "unix"
+    }
+  }
+}

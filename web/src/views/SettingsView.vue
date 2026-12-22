@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * 系统设置视图：
- * - 管理员：用户管理（创建/禁用/改角色/重置密码/删除）、文件根管理（新增/编辑/删除）、
- *   用户授权（选择用户 + 勾选根与 rw/ro 保存）；
+ * - 管理员：用户管理（创建/禁用/改角色/重置密码/删除）、文件空间（只读展示配置 data_root
+ *   下的固定根）、用户授权（选择用户 + 勾选固定根与 rw/ro 保存）；
  * - 普通用户：仅显示修改密码表单（校验当前密码）。
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue'
@@ -20,9 +20,6 @@ import {
 import { getSettings, updateSettings } from '../api/settings'
 import {
   getFileRoots,
-  createFileRoot,
-  updateFileRoot,
-  deleteFileRoot,
   setUserFileRoots,
   getUserFileRoots,
   type FileRoot,
@@ -205,84 +202,10 @@ async function submitResetPassword(): Promise<void> {
   }
 }
 
-// ---------- 文件根管理 ----------
+// ---------- 文件空间（固定根只读展示） ----------
 
-/** 新增文件根表单状态。 */
-const createRootForm = reactive({ name: '', path: '' })
-/** 新增文件根错误提示。 */
-const createRootError = ref('')
-
-/** 提交新增文件根。 */
-async function submitCreateRoot(): Promise<void> {
-  createRootError.value = ''
-  const name = createRootForm.name.trim()
-  const path = createRootForm.path.trim()
-  if (!name || !path) {
-    createRootError.value = '名称与路径均不能为空'
-    return
-  }
-  try {
-    await createFileRoot(name, path)
-    createRootForm.name = ''
-    createRootForm.path = ''
-    setStatus('文件根已创建')
-    await loadRoots()
-  } catch (err) {
-    const msg = `创建文件根失败：${errorMessage(err)}`
-    createRootError.value = msg
-    notifications.notify(msg)
-  }
-}
-
-/** 正在编辑的文件根；非空时显示编辑弹窗。 */
-const editRoot = ref<{ id: number; name: string; path: string } | null>(null)
-/** 编辑文件根错误提示。 */
-const editRootError = ref('')
-
-/** 打开编辑文件根弹窗。 */
-function openEditRoot(root: FileRoot): void {
-  editRoot.value = { id: root.id, name: root.name, path: root.path }
-  editRootError.value = ''
-}
-
-/** 提交编辑文件根。 */
-async function saveEditRoot(): Promise<void> {
-  const root = editRoot.value
-  if (!root) return
-  editRootError.value = ''
-  if (!root.name.trim() || !root.path.trim()) {
-    editRootError.value = '名称与路径均不能为空'
-    return
-  }
-  try {
-    await updateFileRoot(root.id, { name: root.name.trim(), path: root.path.trim() })
-    editRoot.value = null
-    setStatus('文件根已更新')
-    await loadRoots()
-  } catch (err) {
-    editRootError.value = errorMessage(err)
-    notifications.notify(`更新文件根失败：${editRootError.value}`)
-  }
-}
-
-/** 待确认删除的文件根。 */
-const pendingDeleteRoot = ref<FileRoot | null>(null)
-
-/** 确认删除文件根。 */
-async function confirmDeleteRoot(): Promise<void> {
-  const root = pendingDeleteRoot.value
-  if (!root) return
-  pendingDeleteRoot.value = null
-  try {
-    await deleteFileRoot(root.id)
-    setStatus(`已删除文件根 ${root.name}`)
-    await loadRoots()
-  } catch (err) {
-    const msg = `删除文件根失败：${errorMessage(err)}`
-    statusMessage.value = msg
-    notifications.notify(msg)
-  }
-}
+// 文件根固定为配置文件 data_root 下的 files 目录，由后端自动创建与维护；
+// 管理端只读展示，不再提供新增/编辑/删除任意宿主机路径的入口。
 
 // ---------- 用户授权 ----------
 
@@ -451,7 +374,7 @@ onMounted(async () => {
           data-testid="tab-roots"
           @click="activeTab = 'roots'"
         >
-          文件根
+          文件空间
         </button>
         <button
           type="button"
@@ -537,49 +460,31 @@ onMounted(async () => {
         </form>
       </section>
 
-      <!-- 文件根 -->
+      <!-- 文件空间（固定根只读展示） -->
       <section v-show="activeTab === 'roots'" class="settings-panel" data-testid="panel-roots">
-        <div v-if="rootsError" class="panel-error">加载文件根失败：{{ rootsError }}</div>
+        <div v-if="rootsError" class="panel-error">加载文件空间失败：{{ rootsError }}</div>
+        <p class="empty-hint">
+          文件管理仅能访问配置文件 data_root 下的 files 固定目录，不能新增或修改任意宿主机路径。
+        </p>
         <table class="data-table" data-testid="roots-table">
           <thead>
             <tr>
               <th>名称</th>
               <th>路径</th>
-              <th>操作</th>
+              <th>说明</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="root in roots" :key="root.id">
               <td>{{ root.name }}</td>
               <td>{{ root.path }}</td>
-              <td class="row-actions">
-                <button type="button" :data-testid="`edit-root-${root.id}`" @click="openEditRoot(root)">编辑</button>
-                <button type="button" :data-testid="`delete-root-${root.id}`" @click="pendingDeleteRoot = root">
-                  删除
-                </button>
-              </td>
+              <td>固定文件空间</td>
             </tr>
             <tr v-if="roots.length === 0">
-              <td colspan="3" class="empty-hint">暂无文件根</td>
+              <td colspan="3" class="empty-hint">暂无文件空间</td>
             </tr>
           </tbody>
         </table>
-
-        <form class="inline-form" data-testid="create-root-form" @submit.prevent="submitCreateRoot">
-          <h3>新增文件根</h3>
-          <div class="form-row">
-            <label>
-              名称
-              <input v-model="createRootForm.name" data-testid="root-name-input" />
-            </label>
-            <label>
-              绝对路径
-              <input v-model="createRootForm.path" data-testid="root-path-input" placeholder="/srv/files" />
-            </label>
-          </div>
-          <p v-if="createRootError" class="form-error" data-testid="create-root-error">{{ createRootError }}</p>
-          <button type="submit" class="btn-primary">新增文件根</button>
-        </form>
       </section>
 
       <!-- 用户授权 -->
@@ -606,7 +511,7 @@ onMounted(async () => {
               <option value="ro">只读</option>
             </select>
           </div>
-          <p v-if="roots.length === 0" class="empty-hint">请先创建文件根</p>
+          <p v-if="roots.length === 0" class="empty-hint">暂无文件空间</p>
           <p v-if="grantsError" class="form-error">{{ grantsError }}</p>
           <button type="button" class="btn-primary" data-testid="grant-save" @click="saveGrants">保存授权</button>
         </div>
@@ -652,26 +557,6 @@ onMounted(async () => {
         </div>
       </div>
 
-      <!-- 编辑文件根弹窗 -->
-      <div v-if="editRoot" class="modal-overlay">
-        <div class="modal-card" data-testid="edit-root-dialog">
-          <h3>编辑文件根</h3>
-          <label>
-            名称
-            <input v-model="editRoot.name" data-testid="edit-root-name" />
-          </label>
-          <label>
-            路径
-            <input v-model="editRoot.path" data-testid="edit-root-path" />
-          </label>
-          <p v-if="editRootError" class="form-error">{{ editRootError }}</p>
-          <div class="modal-actions">
-            <button type="button" @click="editRoot = null">取消</button>
-            <button type="button" class="btn-primary" @click="saveEditRoot">保存</button>
-          </div>
-        </div>
-      </div>
-
       <ConfirmDialog
         v-if="pendingDeleteUser"
         title="删除用户"
@@ -679,14 +564,6 @@ onMounted(async () => {
         confirm-text="删除"
         @confirm="confirmDeleteUser"
         @cancel="pendingDeleteUser = null"
-      />
-      <ConfirmDialog
-        v-if="pendingDeleteRoot"
-        title="删除文件根"
-        :message="`确认删除文件根 ${pendingDeleteRoot.name}（${pendingDeleteRoot.path}）？不会删除磁盘文件。`"
-        confirm-text="删除"
-        @confirm="confirmDeleteRoot"
-        @cancel="pendingDeleteRoot = null"
       />
     </template>
 

@@ -18,18 +18,18 @@ var packExcludedDirs = map[string]bool{
 	".git":         true,
 	"node_modules": true,
 	"dist":         true,
-	".osdir-dev":   true,
+	".ffos-dev":    true,
 }
 
 // unbuiltPlaceholderMarker 是 init/模板为 bin/server 生成的未构建占位脚本标记；
 // pack 检测到该标记时拒绝打包，避免把无法运行的服务占位符带入安装包。
-const unbuiltPlaceholderMarker = "osdir-app-unbuilt-placeholder"
+const unbuiltPlaceholderMarker = "ffos-app-unbuilt-placeholder"
 
 // Pack 校验应用目录并打包为 tar.gz 格式的 .opkg 文件。
 // 规则：
 // - 先执行 ValidateDir，存在错误立即失败；
 // - manifest 与所有成员相对包根，不包含应用目录名前缀；
-// - 跳过目录 .git、node_modules、dist、.osdir-dev，跳过 *.opkg 与输出文件自身；
+// - 跳过目录 .git、node_modules、dist、.ffos-dev，跳过 *.opkg 与输出文件自身；
 // - 拒绝符号链接等非常规文件（与服务端 ExtractPackage 安全规则一致）；
 // - 先写入同目录临时文件再原子重命名，失败清理临时文件；
 // - bin/server 仍为未构建占位脚本时拒绝打包。
@@ -62,7 +62,7 @@ func Pack(appDir, output string) error {
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return fmt.Errorf("create output dir: %w", err)
 	}
-	tmp, err := os.CreateTemp(outDir, ".osdir-pack-*.tmp")
+	tmp, err := os.CreateTemp(outDir, ".ffos-pack-*.tmp")
 	if err != nil {
 		return fmt.Errorf("create temp package: %w", err)
 	}

@@ -70,7 +70,7 @@ func buildPackage(t *testing.T, members []tarMember) *bytes.Buffer {
 const staticManifestJSON = `{"schemaVersion":1,"id":"com.example.static-hello","name":"Static Hello","version":"1.0.0","icon":"icon.svg","entry":{"type":"iframe","path":"/"},"trust":"trusted"}`
 
 // serviceManifestJSON 是测试用服务应用 manifest。
-const serviceManifestJSON = `{"schemaVersion":1,"id":"com.example.service-demo","name":"Service Demo","version":"1.0.0","icon":"icon.svg","entry":{"type":"iframe","path":"/"},"service":{"command":["bin/app","--socket","${OSDIR_APP_SOCKET}"],"upstream":{"kind":"unix"}},"trust":"trusted"}`
+const serviceManifestJSON = `{"schemaVersion":1,"id":"com.example.service-demo","name":"Service Demo","version":"1.0.0","icon":"icon.svg","entry":{"type":"iframe","path":"/"},"service":{"command":["bin/app","--socket","${FFOS_APP_SOCKET}"],"upstream":{"kind":"unix"}},"trust":"trusted"}`
 
 // TestExtractPackageValid 验证合法静态包解压成功并返回 manifest。
 func TestExtractPackageValid(t *testing.T) {
@@ -134,7 +134,7 @@ func TestExtractPackageRejectsMaliciousMembers(t *testing.T) {
 	pkg = buildPackage(t, []tarMember{
 		{name: "manifest.json", body: staticManifestJSON},
 		{name: "ui/index.html", body: "ok"},
-		{name: "/tmp/osdir-abs-evil", body: "evil"},
+		{name: "/tmp/ffos-abs-evil", body: "evil"},
 	})
 	if _, err := ExtractPackage(pkg, 1<<20, filepath.Join(t.TempDir(), "d2")); err == nil {
 		t.Error("expected absolute path error")

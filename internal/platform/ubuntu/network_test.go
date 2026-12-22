@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"osdir/internal/platform"
+	"ffos/internal/platform"
 )
 
 // TestNetworkInfoParsesIPJSON 验证 ip -j addr / route / resolv.conf 解析。
@@ -166,7 +166,7 @@ func TestConfigureNetworkNetplanFallback(t *testing.T) {
 	if err := p.ConfigureNetwork(ctx, "eth0", cfg); err != nil {
 		t.Fatalf("ConfigureNetwork: %v", err)
 	}
-	path := filepath.Join(root, "etc", "netplan", "90-osdir-eth0.yaml")
+	path := filepath.Join(root, "etc", "netplan", "90-ffos-eth0.yaml")
 	info, err := os.Stat(path)
 	if err != nil {
 		t.Fatalf("stat netplan file: %v", err)
@@ -194,7 +194,7 @@ func TestConfigureNetworkNetplanFallback(t *testing.T) {
 	if err := p.ConfigureNetwork(ctx, "eth1", platform.NetworkConfig{Mode: "dhcp"}); err != nil {
 		t.Fatalf("ConfigureNetwork dhcp: %v", err)
 	}
-	dhcpData, err := os.ReadFile(filepath.Join(root, "etc", "netplan", "90-osdir-eth1.yaml"))
+	dhcpData, err := os.ReadFile(filepath.Join(root, "etc", "netplan", "90-ffos-eth1.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,7 +12,7 @@ import (
 	"regexp"
 	"strings"
 
-	"osdir/internal/auth"
+	"ffos/internal/auth"
 )
 
 // 用户名与密码规则。

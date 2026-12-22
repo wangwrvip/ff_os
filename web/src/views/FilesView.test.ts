@@ -18,11 +18,6 @@ vi.mock('../api/files', () => ({
   uploadFile: vi.fn(),
   searchFiles: vi.fn(),
   downloadUrl: vi.fn(),
-  getFileRoots: vi.fn(),
-  createFileRoot: vi.fn(),
-  updateFileRoot: vi.fn(),
-  deleteFileRoot: vi.fn(),
-  setUserFileRoots: vi.fn(),
 }))
 
 const mocked = vi.mocked(filesApi)
@@ -47,26 +42,16 @@ describe('FilesView', () => {
       { name: 'a.txt', type: 'file', size: 1234, mtime: 1700000000 },
     ]
     mocked.getMyRoots.mockResolvedValue([
-      { id: 1, name: 'docs', path: '/srv/docs', access: 'rw' },
-      { id: 2, name: 'ro', path: '/srv/ro', access: 'ro' },
+      { id: 1, name: '文件空间', path: '/userdata/ff_os/files', access: 'rw' },
     ])
-    mocked.listFiles.mockImplementation(async (rootId: number, path: string) => {
-      if (rootId === 1) {
-        if (path === 'sub') {
-          return {
-            items: [{ name: 'inside.txt', type: 'file', size: 10, mtime: 1700000000 }],
-            truncated: false,
-          }
-        }
-        return { items: [...rootItems], truncated: false }
-      }
-      if (rootId === 2) {
+    mocked.listFiles.mockImplementation(async (_rootId: number, path: string) => {
+      if (path === 'sub') {
         return {
-          items: [{ name: 'ro.txt', type: 'file', size: 20, mtime: 1700000000 }],
+          items: [{ name: 'inside.txt', type: 'file', size: 10, mtime: 1700000000 }],
           truncated: false,
         }
       }
-      return { items: [], truncated: false }
+      return { items: [...rootItems], truncated: false }
     })
     mocked.deleteFile.mockImplementation(async (_rootId: number, path: string) => {
       const name = path.split('/').pop() ?? path
@@ -88,12 +73,12 @@ describe('FilesView', () => {
     mocked.searchFiles.mockResolvedValue({ items: [], truncated: false })
   })
 
-  it('渲染文件根选择器、目录项与格式化容量', async () => {
+  it('渲染固定文件空间选择器、目录项与格式化容量', async () => {
     const wrapper = mountView()
     await flushPromises()
     expect(wrapper.find('[data-testid="root-select"]').exists()).toBe(true)
     const text = wrapper.text()
-    expect(text).toContain('docs')
+    expect(text).toContain('文件空间')
     expect(text).toContain('sub')
     expect(text).toContain('a.txt')
     expect(text).toContain('1.2 KB')
@@ -153,20 +138,31 @@ describe('FilesView', () => {
     expect(results.text()).toContain('截断')
   })
 
-  it('只读根的隐藏写操作按钮，仅保留下载与浏览', async () => {
+  it('只读授权时隐藏写操作按钮，仅保留下载与浏览', async () => {
+    mocked.getMyRoots.mockResolvedValue([
+      { id: 1, name: '文件空间', path: '/userdata/ff_os/files', access: 'ro' },
+    ])
     const wrapper = mountView()
     await flushPromises()
-    await wrapper.find('[data-testid="root-select"]').setValue('2')
-    await flushPromises()
-    expect(mocked.listFiles).toHaveBeenLastCalledWith(2, '', 1)
-    expect(wrapper.text()).toContain('ro.txt')
+    expect(mocked.listFiles).toHaveBeenLastCalledWith(1, '', 1)
+    expect(wrapper.text()).toContain('sub')
     expect(wrapper.find('[data-testid="new-folder"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="upload-input"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="delete-ro.txt"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="rename-ro.txt"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="copy-ro.txt"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="move-ro.txt"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="download-ro.txt"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="delete-a.txt"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="rename-a.txt"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="copy-a.txt"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="move-a.txt"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="download-a.txt"]').exists()).toBe(true)
+  })
+
+  it('普通用户未获授权时显示空状态提示且不渲染文件表格', async () => {
+    mocked.getMyRoots.mockResolvedValue([])
+    const wrapper = mountView('user')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="files-empty"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="files-empty"]').text()).toContain('暂无可用文件空间')
+    expect(wrapper.find('[data-testid="files-table"]').exists()).toBe(false)
+    expect(mocked.listFiles).not.toHaveBeenCalled()
   })
 
   it('重命名使用小型表单并调用 renameFile', async () => {

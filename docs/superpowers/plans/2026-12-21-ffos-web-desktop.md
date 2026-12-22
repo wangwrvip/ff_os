@@ -1,14 +1,14 @@
-# osdir Web 管理桌面第一版 Implementation Plan
+# ffos Web 管理桌面第一版 Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 交付 osdir 第一版：运行在 Ubuntu 22.04/24.04（服务器与嵌入式）的浏览器 Web 管理桌面，六块核心能力 + 应用开发接口，单二进制 Go 后端内嵌 Vue 3 SPA。
+**Goal:** 交付 ffos 第一版：运行在 Ubuntu 22.04/24.04（服务器与嵌入式）的浏览器 Web 管理桌面，六块核心能力 + 应用开发接口，单二进制 Go 后端内嵌 Vue 3 SPA。
 
-**Architecture:** 单个 Go 进程 `osdir`（HTTP/WebSocket、SQLite、内嵌前端、统一网关 `/apps/<id>/`）+ systemd 托管应用；前端 Vue 3 SPA 桌面壳（窗口管理器 + 内置页面 + iframe 应用窗口 + postMessage Host Bridge）；通过 `internal/platform` 适配层读取 Linux 系统能力。
+**Architecture:** 单个 Go 进程 `ffos`（HTTP/WebSocket、SQLite、内嵌前端、统一网关 `/apps/<id>/`）+ systemd 托管应用；前端 Vue 3 SPA 桌面壳（窗口管理器 + 内置页面 + iframe 应用窗口 + postMessage Host Bridge）；通过 `internal/platform` 适配层读取 Linux 系统能力。
 
 **Tech Stack:** Go 1.22+（`CGO_ENABLED=0`、`modernc.org/sqlite`、`github.com/gorilla/websocket`、`github.com/BurntSushi/toml`、`golang.org/x/crypto/argon2`）；Vue 3 + TypeScript + Vite 5（Node 18 兼容）+ Pinia + Vue Router 4 + uPlot + Vitest/@vue/test-utils；systemd；Bash 集成/QEMU 脚本。
 
-**Spec:** `docs/superpowers/specs/2026-12-21-osdir-web-desktop-design.md`（需求：`docs/开发文档/需求分析/REQ-001-osdir-web-desktop.md`；任务级计划：`docs/开发文档/任务列表/plans/TASK-001.md`；用例：`docs/开发文档/详细设计/测试设计/用例/osdir.md`）
+**Spec:** `docs/superpowers/specs/2026-12-21-ffos-web-desktop-design.md`（需求：`docs/开发文档/需求分析/REQ-001-ffos-web-desktop.md`；任务级计划：`docs/开发文档/任务列表/plans/TASK-001.md`；用例：`docs/开发文档/详细设计/测试设计/用例/ffos.md`）
 
 ## 开工前置条件
 
@@ -24,8 +24,8 @@
 - 资源预算：二进制 ≤ 40 MB；前端 raw ≤ 15 MB / gzip ≤ 5 MB；运行数据默认上限 ≤ 200 MB；空闲 RSS ≤ 30 MB、常规 ≤ 60 MB、峰值 ≤ 128 MB（默认 `GOMEMLIMIT=128MiB`）；目标最低 4 GB Flash / 512 MB RAM。
 - 后端：Go 1.22+，`CGO_ENABLED=0`，单二进制内嵌前端（`go:embed`），纯 Go SQLite 驱动 `modernc.org/sqlite`；所有系统命令用 `exec.Command` 传 argv，不经 shell；运行期不依赖 Python/Node。
 - 前端：Vue 3 + TypeScript + Vite 5 + Pinia + Vue Router + uPlot（或同等轻量图表库）；不引入大型 UI 框架。
-- 默认路径/端口：监听 `0.0.0.0:8080`；启动级配置 `/etc/osdir/config.toml`；SQLite `<data_root>/data/osdir.db`（默认 `/userdata/ff_os/data/osdir.db`）；应用安装 `<data_root>/apps/<id>/`，应用数据 `<data_root>/data/apps/<id>/`，运行目录 `/run/ff_os/apps/<id>/`，单元 `/etc/systemd/system/osdir-app-<id>.service`；主服务 systemd 单元 `osdir.service`。
-- 认证/权限：Argon2id（`m=19456,t=2,p=1,salt=16,key=32`）；Cookie 名 `osdir_session`（HttpOnly、SameSite=Strict、HTTPS 时 Secure）；除 `/api/v1/auth/login`、`/api/v1/setup*` 外，所有非 GET 请求必须带 `X-CSRF-Token`；角色 `admin`/`user` 按设计 6.1 权限矩阵；写操作写审计。
+- 默认路径/端口：监听 `0.0.0.0:8080`；启动级配置 `/etc/ffos/config.toml`；SQLite `<data_root>/data/ffos.db`（默认 `/userdata/ff_os/data/ffos.db`）；应用安装 `<data_root>/apps/<id>/`，应用数据 `<data_root>/data/apps/<id>/`，运行目录 `/run/ff_os/apps/<id>/`，单元 `/etc/systemd/system/ffos-app-<id>.service`；主服务 systemd 单元 `ffos.service`。
+- 认证/权限：Argon2id（`m=19456,t=2,p=1,salt=16,key=32`）；Cookie 名 `ffos_session`（HttpOnly、SameSite=Strict、HTTPS 时 Secure）；除 `/api/v1/auth/login`、`/api/v1/setup*` 外，所有非 GET 请求必须带 `X-CSRF-Token`；角色 `admin`/`user` 按设计 6.1 权限矩阵；写操作写审计。
 - 文件：`copy`/`rename`/`move` 仅同一授权根内；所有路径经 `EvalSymlinks` 后的根前缀边界校验；请求永远使用 `rootId + 相对路径`。
 - 应用：第一版仅受信应用；`.opkg`（tar.gz）+ `manifest.json`（`schemaVersion: 1`）；systemd 托管、专用非特权用户运行；同源 iframe；不做公开第三方隔离、不做 Docker。
 - 配置分层：启动级配置在 `config.toml`（监听/TLS/数据目录/日志级别），业务配置在 SQLite；环境变量只用于测试/开发临时覆盖。
@@ -35,7 +35,7 @@
 ## Review Focus
 
 1. **路径边界逃逸**：`..`、符号链接、前缀相似的根（`/data` 与 `/data2`）、静态应用/网关路径逃逸——期望一律拒绝且不触碰根外文件。测试落在 Task 9（`service_test.go`）与 Task 15（`gateway_test.go`）。
-2. **身份、CSRF 与请求头伪造**：跨站写请求缺 `X-CSRF-Token`、已禁用用户的旧会话、客户端伪造 `X-Osdir-*`/`X-Forwarded-*`、Cookie 被转发给应用上游——期望 401/403 或清洗后拒绝。测试落在 Task 3、Task 4、Task 15。
+2. **身份、CSRF 与请求头伪造**：跨站写请求缺 `X-CSRF-Token`、已禁用用户的旧会话、客户端伪造 `X-Ffos-*`/`X-Forwarded-*`、Cookie 被转发给应用上游——期望 401/403 或清洗后拒绝。测试落在 Task 3、Task 4、Task 15。
 3. **上传/下载异常输入**：中断或超大上传、同名覆盖、越界 Range、非 ASCII 文件名、空目录/非空目录非递归删除——期望临时文件清理、正确 4xx/206、不留半成品。测试落在 Task 9。
 4. **系统接口缺失/输出异常**：无传感器、无 `smartctl`、`/proc`/`lsblk`/`ip` 输出缺字段、网卡不存在、挂载点忙——期望空列表或语义化错误而非崩溃。测试落在 Task 7、Task 12。
 5. **应用包与上游故障**：损坏包、zip-slip、重复 id、静态应用无 service、上游 socket/端口不可用、应用崩溃后状态不一致——期望拒绝安装并清理临时文件、网关返回 502、列表状态准确。测试落在 Task 14、Task 15。
@@ -43,7 +43,7 @@
 ## 接口与数据契约（所有任务共同遵守）
 
 - 错误响应：`{"error":{"code":"UPPER_SNAKE","message":"..."}}`；HTTP 状态语义化（400/401/403/404/409/413/500）。
-- 认证响应：`{"user":{"id":1,"username":"admin","role":"admin"},"csrfToken":"..."}`；登录/初始化成功同时设置 `osdir_session` Cookie。
+- 认证响应：`{"user":{"id":1,"username":"admin","role":"admin"},"csrfToken":"..."}`；登录/初始化成功同时设置 `ffos_session` Cookie。
 - 列表响应统一命名键：`users`、`roots`、`items`、`devices`、`sensors`、`apps`、`logs` 等。
 - 时间戳：Unix 秒（UTC）；文件 `mtime`、审计 `ts`、会话时间同。
 - `/api/v1` 前缀用于全部 REST API；WebSocket 为 `/api/v1/ws`；应用网关为 `/apps/<id>/*`（非 `/api` 前缀）。
@@ -53,25 +53,25 @@
 ### Task 1: Go 工程骨架、配置、CLI 与构建
 
 **Files:**
-- Create: `go.mod`、`cmd/osdir/main.go`、`internal/config/config.go`、`internal/config/config_test.go`、`Makefile`、`deploy/osdir.service.example`、`deploy/config.toml.example`
+- Create: `go.mod`、`cmd/ffos/main.go`、`internal/config/config.go`、`internal/config/config_test.go`、`Makefile`、`deploy/ffos.service.example`、`deploy/config.toml.example`
 
 **Interfaces:**
-- Produces: `config.Config{ListenAddr, DataDir, TLSCert, TLSKey, LogLevel string}`；`config.Load(path string) (config.Config, error)`；CLI 子命令 `osdir version`、`osdir serve [--config PATH]`、`osdir init-admin [--config PATH] [--username U] [--password P]`。
+- Produces: `config.Config{ListenAddr, DataDir, TLSCert, TLSKey, LogLevel string}`；`config.Load(path string) (config.Config, error)`；CLI 子命令 `ffos version`、`ffos serve [--config PATH]`、`ffos init-admin [--config PATH] [--username U] [--password P]`。
 
 - [ ] **Step 1: 写失败测试** `internal/config/config_test.go`
   - `TestLoadDefaults`: 路径不存在时返回 `ListenAddr=="0.0.0.0:8080"`、`DataDir=="/userdata/ff_os/data"`、`LogLevel=="info"`。
-  - `TestLoadTOML`: 临时文件写入 `listen_addr="127.0.0.1:18080"`、`data_dir="/tmp/osdir"`、`log_level="debug"`，断言读出对应值。
+  - `TestLoadTOML`: 临时文件写入 `listen_addr="127.0.0.1:18080"`、`data_dir="/tmp/ffos"`、`log_level="debug"`，断言读出对应值。
   - `TestTLSPairRequired`: 只给 `tls_cert` 不给 `tls_key` 时返回非 nil 错误。
   - `TestBadTOML`: 非法 TOML 返回错误。
 - [ ] **Step 2: 运行测试确认失败**：`CGO_ENABLED=0 go test ./internal/config -v` → 编译/断言失败。
 - [ ] **Step 3: 实现**
-  - `go.mod`：`module osdir`、`go 1.22`；引入 `github.com/BurntSushi/toml`。
+  - `go.mod`：`module ffos`、`go 1.22`；引入 `github.com/BurntSushi/toml`。
   - `internal/config/config.go`：`Load` 文件不存在返回默认值；`ListenAddr` 为空时补默认，校验 `TLSCert`/`TLSKey` 成对出现。
-  - `cmd/osdir/main.go`：`func run(args []string, stdout, stderr io.Writer) int`；`version` 输出 `osdir <version>`（`var version = "dev"`，可 `-ldflags` 覆盖）；`run` 用 `flag.NewFlagSet` 解析子命令；`serve`/`init-admin` 先由后续任务实现占位（返回未实现错误，Task 3/5 替换）。
-  - `Makefile`：`build`（`CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(VERSION)" -o build/osdir ./cmd/osdir`）、`build-linux-amd64`、`build-linux-arm64`、`test`（`go test ./...`）、`vet`。
-  - `deploy/osdir.service.example`：`ExecStart=/usr/bin/osdir serve --config /etc/osdir/config.toml`、`Restart=on-failure`、`Environment=GOMEMLIMIT=128MiB`；`deploy/config.toml.example` 含全部启动级字段。
+  - `cmd/ffos/main.go`：`func run(args []string, stdout, stderr io.Writer) int`；`version` 输出 `ffos <version>`（`var version = "dev"`，可 `-ldflags` 覆盖）；`run` 用 `flag.NewFlagSet` 解析子命令；`serve`/`init-admin` 先由后续任务实现占位（返回未实现错误，Task 3/5 替换）。
+  - `Makefile`：`build`（`CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(VERSION)" -o build/ffos ./cmd/ffos`）、`build-linux-amd64`、`build-linux-arm64`、`test`（`go test ./...`）、`vet`。
+  - `deploy/ffos.service.example`：`ExecStart=/usr/bin/ffos serve --config /etc/ffos/config.toml`、`Restart=on-failure`、`Environment=GOMEMLIMIT=128MiB`；`deploy/config.toml.example` 含全部启动级字段。
 - [ ] **Step 4: 运行测试确认通过**：`CGO_ENABLED=0 go test ./... -v` 全 PASS。
-- [ ] **Step 5: 构建验证**：`make build && ./build/osdir version` 输出 `osdir dev`。不提交 git。
+- [ ] **Step 5: 构建验证**：`make build && ./build/ffos version` 输出 `ffos dev`。不提交 git。
 
 ---
 
@@ -84,7 +84,7 @@
 - Produces: `store.Open(path string) (*sql.DB, error)`（DSN 开启 WAL、foreign_keys、busy_timeout=5000）；`store.Migrate(ctx context.Context, db *sql.DB) error`。表：`users`、`sessions`、`file_roots`、`user_file_roots`、`apps`、`app_access`、`metrics_history`、`audit_logs`、`settings`。
 
 - [ ] **Step 1: 写失败测试** `internal/store/store_test.go`
-  - `TestMigrateCreatesSchema`：`Open(t.TempDir()+"/osdir.db")` + `Migrate` 后查询 `sqlite_master`，断言包含全部 9 张表与索引 `idx_metrics_history_metric_ts`。
+  - `TestMigrateCreatesSchema`：`Open(t.TempDir()+"/ffos.db")` + `Migrate` 后查询 `sqlite_master`，断言包含全部 9 张表与索引 `idx_metrics_history_metric_ts`。
   - `TestMigrateIdempotent`：连续调用两次 `Migrate` 均成功。
   - `TestUsersUnique`：插入重复 `username` 报错。
 - [ ] **Step 2: 运行测试确认失败**：`go test ./internal/store -v` FAIL。
@@ -186,7 +186,7 @@
   - `auth_test.go`：`HashPassword` 同密码两次哈希不同、`VerifyPassword` 正确密码 true/错误密码 false；`NewToken` 长度非零且 `HashToken(raw)==hash`；`RateLimiter` 第 5 次失败后 `Allowed==false`，窗口过后恢复；`EnsureSetupToken` 二次调用返回相同 token 且文件权限 0600。
   - `auth_handlers_test.go`（用 `httptest` + 临时 SQLite，写 setup-token 文件；Server 注入固定时钟 `SetNow`）：
     - `GET /api/v1/setup/status` → `{"needsSetup":true}`（无用户时）。
-    - `POST /api/v1/setup` 用错 token → 403；用对 token 建管理员 → 200、响应含 `user`/`csrfToken`、Set-Cookie 含 `osdir_session`、`HttpOnly`、`SameSite=Strict`；再次调用返回 409。
+    - `POST /api/v1/setup` 用错 token → 403；用对 token 建管理员 → 200、响应含 `user`/`csrfToken`、Set-Cookie 含 `ffos_session`、`HttpOnly`、`SameSite=Strict`；再次调用返回 409。
     - `POST /api/v1/auth/login` 正确凭证 → 200 + Cookie；错误密码 5 次 → 423；正确密码在锁定期内也 423；`GET /api/v1/auth/me` 带 Cookie → 200 同结构；无 Cookie → 401。
     - `POST /api/v1/auth/logout` 缺 `X-CSRF-Token` → 403，带正确头 → 204 且旧 Cookie 失效。
     - 会话空闲 31 分钟 → 401（总时长 12 小时 → 401）。
@@ -201,7 +201,7 @@
   - 会话创建后写 Cookie `Path=/`、`HttpOnly`、`SameSite=Strict`；`Secure` 仅当 TLS 配置非空。
   - `Server` 结构预留 `now func() time.Time`（默认 `time.Now`）与 `SetNow` 测试钩子；`ServerOption` 类型预留给后续 `WithPlatform`/`WithMetrics`/`WithApps`。
   - 审计写 `audit_logs`；登录成功/失败均记录（失败 `user_id=NULL`，`username` 填尝试值）。
-  - `cmd/osdir` 中 `serve` 启动时若用户表为空，调用 `auth.EnsureSetupToken` 生成 token（不打印到 stdout）。
+  - `cmd/ffos` 中 `serve` 启动时若用户表为空，调用 `auth.EnsureSetupToken` 生成 token（不打印到 stdout）。
 - [ ] **Step 4: 运行测试确认通过**：`go test ./internal/auth ./internal/audit ./internal/httpapi -v` PASS。
 - [ ] **Step 5: 全量验证**：`go test ./... && go vet ./...` PASS。不提交 git。
 
@@ -243,12 +243,12 @@
 
 ---
 
-### Task 5: 前端骨架、登录/初始化、内嵌资源与 `osdir serve`
+### Task 5: 前端骨架、登录/初始化、内嵌资源与 `ffos serve`
 
 **Files:**
 - Create: `web/package.json`、`web/vite.config.ts`、`web/tsconfig.json`、`web/index.html`、`web/src/env.d.ts`、`web/src/main.ts`、`web/src/App.vue`、`web/src/router/index.ts`、`web/src/api/client.ts`、`web/src/stores/auth.ts`、`web/src/views/LoginView.vue`、`web/src/views/DesktopView.vue`、`web/src/api/client.test.ts`、`web/src/stores/auth.test.ts`、`web/src/views/LoginView.test.ts`
 - Create: `web/embed.go`（`package web`，`//go:embed all:dist`）、`web/dist/index.html`（占位）、`internal/httpapi/static.go`、`internal/httpapi/static_test.go`
-- Modify: `cmd/osdir/main.go`（`serve` 真正启动：config → store.Open/Migrate → EnsureSetupToken → NewServer → net/http Server → 优雅退出）、`Makefile`（加 `web-install`、`web-build`、`web-test`；`build` 依赖 `web-build`）
+- Modify: `cmd/ffos/main.go`（`serve` 真正启动：config → store.Open/Migrate → EnsureSetupToken → NewServer → net/http Server → 优雅退出）、`Makefile`（加 `web-install`、`web-build`、`web-test`；`build` 依赖 `web-build`）
 
 **Interfaces:**
 - Produces 前端：
@@ -269,9 +269,9 @@
   - `DesktopView.vue`：占位显示当前用户名与注销按钮（Task 6 替换为桌面壳）。
   - `web/dist/index.html` 写最小 HTML 占位，保证未构建前端时 Go 也能编译。
   - `internal/httpapi/static.go`：`Handler()` 最外层包装 mux：API/网关路径外，先尝试 `web.Assets.Open(strings.TrimPrefix(path,"/"))`（拒绝 `..`），命中则 `http.ServeContent`；否则 GET 返回 `web.Assets` 的 `index.html`；`static_test.go` 验证 `/desktop` 返回 index、`/api/v1/setup/status` 不被静态回退吞掉。
-  - `cmd/osdir/main.go`：`serve` 构建 `http.Server`（`ReadHeaderTimeout: 10s`、`IdleTimeout: 120s`），支持 `cfg.TLSCert/TLSKey` 时 `ListenAndServeTLS`；收到 SIGINT/SIGTERM 调用 `Shutdown`；启动后台每日任务调用 `audit.NewLogger(db, time.Now).Prune(ctx, time.Now().Add(-30*24*time.Hour))`；`init-admin` 若尚无用户则创建 admin（用 `auth.HashPassword`，密码可来自 `--password` 或 stdin 一行；至少 8 位）。
+  - `cmd/ffos/main.go`：`serve` 构建 `http.Server`（`ReadHeaderTimeout: 10s`、`IdleTimeout: 120s`），支持 `cfg.TLSCert/TLSKey` 时 `ListenAndServeTLS`；收到 SIGINT/SIGTERM 调用 `Shutdown`；启动后台每日任务调用 `audit.NewLogger(db, time.Now).Prune(ctx, time.Now().Add(-30*24*time.Hour))`；`init-admin` 若尚无用户则创建 admin（用 `auth.HashPassword`，密码可来自 `--password` 或 stdin 一行；至少 8 位）。
 - [ ] **Step 4: 运行测试确认通过**：`npm --prefix web test` 全 PASS；`npm --prefix web run build` 生成 `web/dist`。
-- [ ] **Step 5: 端到端冒烟**：`make build` 后临时目录写 config（`listen_addr="127.0.0.1:18080"`、`data_dir=<tmp>`），后台运行 `./build/osdir serve --config <tmp>/config.toml`；`curl -s http://127.0.0.1:18080/api/v1/setup/status` 返回 `{"needsSetup":true}`；`curl -s http://127.0.0.1:18080/login` 返回 index HTML；停止进程。不提交 git。
+- [ ] **Step 5: 端到端冒烟**：`make build` 后临时目录写 config（`listen_addr="127.0.0.1:18080"`、`data_dir=<tmp>`），后台运行 `./build/ffos serve --config <tmp>/config.toml`；`curl -s http://127.0.0.1:18080/api/v1/setup/status` 返回 `{"needsSetup":true}`；`curl -s http://127.0.0.1:18080/login` 返回 index HTML；停止进程。不提交 git。
 
 ---
 
@@ -286,11 +286,11 @@
 - Produces:
   - `web/src/apps/registry.ts`：`interface AppDef { id, title, icon, kind: 'native'|'iframe', component?: Component, url?: string, defaultWidth?: number, defaultHeight?: number, adminOnly?: boolean }`；`BUILTIN_APPS`（files/devices/metrics/apps/settings 五个）、`getApps(role: string, installed: AppDef[] = []): AppDef[]`（内置 + 传入的已安装应用，按角色过滤 `adminOnly`）。
   - `web/src/wm/windowStore.ts`：`useWindowStore`：state `windows: WindowState[]`、`activeId: string`；actions `open(app: AppDef, extra?: { url?: string; title?: string }): string`（同 appId 已开则聚焦）、`close(id)`、`focus(id)`、`minimize(id)`、`toggleMaximize(id)`、`move(id, x, y)`、`resize(id, width, height)`、`setTitle(id, title)`、`restore(id)`。`WindowState { id, appId, kind, title, icon, url?, x, y, width, height, zIndex, minimized, maximized }`。
-  - `web/src/wm/protocol.ts`：`VERSION = 1`；`type HostBridgeMessage`；`handleAppMessage(sourceWindow: Window | null, event: MessageEvent, wm: ReturnType<typeof useWindowStore>, notify: (msg: string) => void): boolean`（只接受 `event.source === sourceWindow`、`event.data.v===1` 的消息；支持 `osdir:window.setTitle`、`osdir:notify`、`osdir:resize`、`osdir:open`，未知忽略返回 false）。
-  - `web/src/shell/DesktopShell.vue`：渲染桌面图标、任务栏、开始菜单、通知中心、窗口层；iframe 应用窗口渲染 `AppSurface`（`sandbox="allow-scripts allow-same-origin allow-forms allow-downloads"`，加载时向 iframe `postMessage({type:'osdir:context', v:1, appId, user:{name,role}, theme:'light', locale:'zh-CN'}, '*')`）。
+  - `web/src/wm/protocol.ts`：`VERSION = 1`；`type HostBridgeMessage`；`handleAppMessage(sourceWindow: Window | null, event: MessageEvent, wm: ReturnType<typeof useWindowStore>, notify: (msg: string) => void): boolean`（只接受 `event.source === sourceWindow`、`event.data.v===1` 的消息；支持 `ffos:window.setTitle`、`ffos:notify`、`ffos:resize`、`ffos:open`，未知忽略返回 false）。
+  - `web/src/shell/DesktopShell.vue`：渲染桌面图标、任务栏、开始菜单、通知中心、窗口层；iframe 应用窗口渲染 `AppSurface`（`sandbox="allow-scripts allow-same-origin allow-forms allow-downloads"`，加载时向 iframe `postMessage({type:'ffos:context', v:1, appId, user:{name,role}, theme:'light', locale:'zh-CN'}, '*')`）。
 - [ ] **Step 1: 写失败测试**
   - `windowStore.test.ts`：`open(app)` 创建窗口默认尺寸并聚焦；重复 `open` 同一 appId 不新增窗口且提升 zIndex；`minimize` 后 `minimized===true`，`focus` 后 `!minimized`；`toggleMaximize` 切换 `maximized`；`move`/`resize` 更新坐标尺寸且矩形下限 320x200；`close` 移除窗口并更新 `activeId`。
-  - `protocol.test.ts`：来源匹配、`v:1`、`type:'osdir:window.setTitle'` → `wm.setTitle` 被调用且返回 true；`osdir:notify` → notify 收到文本；`osdir:resize` 更新窗口尺寸并限制最小 320x200；来源不匹配或版本错误或未知类型返回 false 且无副作用。
+  - `protocol.test.ts`：来源匹配、`v:1`、`type:'ffos:window.setTitle'` → `wm.setTitle` 被调用且返回 true；`ffos:notify` → notify 收到文本；`ffos:resize` 更新窗口尺寸并限制最小 320x200；来源不匹配或版本错误或未知类型返回 false 且无副作用。
   - `DesktopShell.test.ts`：渲染 5 个内置图标；点击「文件管理」生成窗口；最小化后窗口元素仍在 DOM（`v-show`）。
 - [ ] **Step 2: 运行测试确认失败**：`npm --prefix web test` FAIL。
 - [ ] **Step 3: 实现**
@@ -343,7 +343,7 @@
   - `PATCH /api/v1/device/network/{iface}` `{mode, address?, gateway?, dns?}` → 204
 
 - [ ] **Step 1: 写失败测试**
-  - `ubuntu/*_test.go`：fixture 解析：`lsblk --json -b` JSON（含 disk/part/lvm 与 `fstype`、`mountpoint`、`serial`、`model`）→ `StorageDevice` 列表，`Size` 与 `UsagePercent`（0–100，整数）；`ip -j addr`/`-j route` JSON → `NetworkInfo`；`/proc/meminfo`、`/proc/cpuinfo`、`/proc/uptime`、`/sys/class/thermal/thermal_zone*/temp`、`/sys/class/hwmon/hwmon*/` 温度/风扇 → 对应结构；无传感器/空目录 → 空切片无错误；USB sysfs 与 `/sys/class/tty` → 外设列表；网络配置：检测到 `nmcli` 时调用 `nmcli connection modify ...` 与 `nmcli connection up ...` 的 argv 正确；无 `nmcli` 时写 `90-osdir-<iface>.yaml` 并调用 `netplan apply`（FSRoot 指向临时目录）。`Mount` 拒绝设备不以 `/dev/` 开头、挂载点不在 `MountBases` 内、挂载点含 `..`/符号链接逃逸；`Unmount` 对不在 MountBases 的路径拒绝。`ConfigureNetwork` 校验 interface 名正则 `^[a-zA-Z0-9_.:-]{1,15}$`，static 必须有合法 IPv4 地址。
+  - `ubuntu/*_test.go`：fixture 解析：`lsblk --json -b` JSON（含 disk/part/lvm 与 `fstype`、`mountpoint`、`serial`、`model`）→ `StorageDevice` 列表，`Size` 与 `UsagePercent`（0–100，整数）；`ip -j addr`/`-j route` JSON → `NetworkInfo`；`/proc/meminfo`、`/proc/cpuinfo`、`/proc/uptime`、`/sys/class/thermal/thermal_zone*/temp`、`/sys/class/hwmon/hwmon*/` 温度/风扇 → 对应结构；无传感器/空目录 → 空切片无错误；USB sysfs 与 `/sys/class/tty` → 外设列表；网络配置：检测到 `nmcli` 时调用 `nmcli connection modify ...` 与 `nmcli connection up ...` 的 argv 正确；无 `nmcli` 时写 `90-ffos-<iface>.yaml` 并调用 `netplan apply`（FSRoot 指向临时目录）。`Mount` 拒绝设备不以 `/dev/` 开头、挂载点不在 `MountBases` 内、挂载点含 `..`/符号链接逃逸；`Unmount` 对不在 MountBases 的路径拒绝。`ConfigureNetwork` 校验 interface 名正则 `^[a-zA-Z0-9_.:-]{1,15}$`，static 必须有合法 IPv4 地址。
   - `device_handlers_test.go`（fake Provider）：普通用户 GET `/device/info` 200；普通用户 POST mount 403；admin POST mount 204 且 fake 收到参数；invalid device → 400 `DEVICE_INVALID`；provider 返回错误 → 500 但响应不含内部命令细节；PATCH network 非 admin 403、合法 admin 204。
 - [ ] **Step 2: 运行测试确认失败**：`go test ./internal/platform/... ./internal/httpapi -v` FAIL。
 - [ ] **Step 3: 实现**
@@ -352,7 +352,7 @@
   - 传感器：`/sys/class/thermal/thermal_zone*/temp` 除以 1000；`/sys/class/hwmon/hwmon*/name` + `temp*_input`（÷1000）/`fan*_input`（rpm）；`Kind` 取 `temperature`/`fan`/`voltage`，`Unit` 取 `celsius`/`rpm`/`volt`。
   - 外设：读取 `/sys/bus/usb/devices/*/`（`idVendor`、`idProduct`、`product`、`manufacturer`、`busnum`、`devnum`）；串口取 `/sys/class/tty` 中存在 `device` 子目录的项，`Path=/dev/<name>`。
   - `Runner` 执行 `exec.CommandContext(ctx, name, args...)`（禁止 shell）；`FSRoot` 仅用于读取 `/proc` 等 fixture 文件时拼接前缀。
-  - 网络配置：`exec.LookPath("nmcli")` 存在则用 nmcli（`connection modify <iface> ipv4.method manual|auto ...`），否则写 `<FSRoot>/etc/netplan/90-osdir-<iface>.yaml`（权限 0600）并执行 `netplan apply`。
+  - 网络配置：`exec.LookPath("nmcli")` 存在则用 nmcli（`connection modify <iface> ipv4.method manual|auto ...`），否则写 `<FSRoot>/etc/netplan/90-ffos-<iface>.yaml`（权限 0600）并执行 `netplan apply`。
   - `Server` 新增 `WithPlatform(p platform.Provider) ServerOption`（默认 `ubuntu.New(ubuntu.Options{})`），HTTP 层校验错误映射：参数非法 400、非 admin 403、provider 错误 500（日志记录详情）。
 - [ ] **Step 4: 运行测试确认通过**：`go test ./internal/platform/... ./internal/httpapi -v` PASS。
 - [ ] **Step 5: 全量验证**：`go test ./... && go vet ./...` PASS。不提交 git。
@@ -414,7 +414,7 @@
     - 路径安全：根 `/tmp/root-a`；`Resolve(rel="../../etc/passwd")` → `ErrPathEscape`；根内指向根外的符号链接 → `ErrPathEscape`；前缀相似目录 `/tmp/root-ab` 不被误判为根内；`rel=""`/`"."` 合法指向根自身。
     - 授权：用户仅被分配 `root-a ro` 时 `Mkdir` → `ErrForbidden`；未分配根 → `ErrForbidden`；admin 对任意根 `rw`。
     - CRUD：`Mkdir("sub")`、上传文件、`List` 排序、`Rename`、`Copy` 目录递归、`Move`、`Delete` 非空目录且 `recursive=false` → `ErrDirectoryNotEmpty`、`recursive=true` 成功；删除根自身（`path=""` 或 `"."`）→ `ErrInvalid`；`Copy`/`Move` 到自身子路径 → `ErrInvalid`。
-    - 上传：写临时文件后原子重命名；模拟写入失败（不可写目录）不留下 `.osdir-upload-*` 文件；同名上传覆盖（原子替换）；上传文件名取 `filepath.Base`（`../evil.txt` → 写入目标目录的 `evil.txt`）。
+    - 上传：写临时文件后原子重命名；模拟写入失败（不可写目录）不留下 `.ffos-upload-*` 文件；同名上传覆盖（原子替换）；上传文件名取 `filepath.Base`（`../evil.txt` → 写入目标目录的 `evil.txt`）。
     - 下载：Range 请求 `bytes=0-3` 返回 206 与正确 4 字节；越界 Range 416；中文文件名 `Content-Disposition` 含 `filename*=`。
     - 搜索：`List` 子目录搜索按名称包含匹配；`SearchOptions{MaxEntries: 3, Timeout: time.Second}` 对 10 个匹配目录返回 `truncated=true`。
     - 管理：admin 创建根（绝对路径+存在目录），普通用户调 `/file-roots` 403；`PUT /users/{id}/file-roots` 校验 rootId 存在、access 为 `rw`/`ro`。
@@ -422,7 +422,7 @@
 - [ ] **Step 3: 实现**
   - 路径解析流程：查根 → 校验访问权（`write` 需 `rw` 或 admin）→ `filepath.Join(root.Path, rel)` → 拒绝绝对 `rel`（Clean 后若以 `/` 开头或包含 NUL）→ `filepath.EvalSymlinks` 解析（不存在时解析父目录）→ 用 `filepath.Rel` 校验结果不以 `..` 开头 → 返回解析后的绝对路径与根绝对路径。
   - 所有文件操作使用解析后的绝对路径；写操作前检查父目录存在；`rename`/`move`/`copy` 仅接收单个 `rootId`（同根）且目标在根内；`copy` 递归复制目录，限制并发为 1（顺序复制）。
-  - 上传：`http.MaxBytesReader` 限制 2 GiB（`2<<30`，常量 `MaxUploadBytes`）；用 `os.CreateTemp(targetDir, ".osdir-upload-*")` 流式 `io.Copy`，`Sync` 后 `Rename` 到最终路径，出错 `defer os.Remove(tmp)`；目标文件名用 `filepath.Base(header.Filename)` 并拒绝空/`.`/`..`。
+  - 上传：`http.MaxBytesReader` 限制 2 GiB（`2<<30`，常量 `MaxUploadBytes`）；用 `os.CreateTemp(targetDir, ".ffos-upload-*")` 流式 `io.Copy`，`Sync` 后 `Rename` 到最终路径，出错 `defer os.Remove(tmp)`；目标文件名用 `filepath.Base(header.Filename)` 并拒绝空/`.`/`..`。
   - 下载：打开文件 `os.Open` 后 `http.ServeContent(w, r, name, modTime, f)`；`Content-Disposition` 用 `mime.FormatMediaType("attachment", map[string]string{"filename": name})`。
   - 搜索：`filepath.WalkDir` 递归，受 `context.WithTimeout` 与条目计数约束；返回 `truncated`。
   - 审计：`mkdir/rename/copy/move/delete/upload` 写 `audit_logs`（action `file.<op>`，target 根+相对路径，result `ok|error`）。
@@ -463,7 +463,7 @@
 **Files:**
 - Create: `internal/metrics/types.go`、`internal/metrics/collector.go`、`internal/metrics/hub.go`、`internal/metrics/history.go`、`internal/metrics/collector_test.go`、`internal/metrics/history_test.go`
 - Create: `internal/httpapi/metrics_handlers.go`、`internal/httpapi/ws.go`、`internal/httpapi/ws_test.go`
-- Modify: `internal/httpapi/server.go`（`WithMetrics` 选项）、`cmd/osdir/main.go`（`serve` 启动 collector 与 history，Shutdown 时 flush）
+- Modify: `internal/httpapi/server.go`（`WithMetrics` 选项）、`cmd/ffos/main.go`（`serve` 启动 collector 与 history，Shutdown 时 flush）
 
 **Interfaces:**
 - Produces `internal/metrics`：
@@ -568,34 +568,34 @@
 - [ ] **Step 1: 写失败测试**
   - `manifest_test.go`：合法静态 manifest（无 service，含 `ui/index.html`）通过；合法服务 manifest（`service.command:["bin/app"]`、`upstream.kind:"unix"`）通过；`id:"Bad_ID"`、`schemaVersion:2`、`entry.type:"popup"`、`entry.path:"../x"`、`command` 为空、`upstream.kind:"bogus"`、`trust:"untrusted"` 均报错；`id` 重复由 Manager 报 `ErrAlreadyExists`。
   - `package_test.go`：构造 tar.gz（manifest + ui/index.html）→ 解压成功；含 `../evil` 成员 → 报错且不在目标外产生文件；含符号链接成员 → 报错；缺 `manifest.json` 或静态应用缺 `ui/index.html` → 报错；超过 maxBytes → 报错。
-  - `manager_test.go`（临时 AppsDir/DataDir/RunDir/UnitDir + fake Lifecycle + fake Runner）：安装服务应用生成 `osdir-app-<id>.service` 文件，含 `ExecStart=` 且占位符 `${OSDIR_APP_SOCKET}` 被替换为 `<RunDir>/apps/<id>/app.sock`、`Environment=OSDIR_APP_ID=<id>`；调用 fake lifecycle 的 `Enable`/`Start`/`DaemonReload`；安装静态应用不调用 lifecycle、不写 unit，`Target.Kind=="static"`；`Stop/Start/Restart/Uninstall` 调用正确 lifecycle 方法与 unit 名；`Uninstall(deleteData=false)` 保留数据目录，`true` 删除；`List` 对普通用户只返回已授权应用；`Target` 对未授权普通用户返回 `ErrForbidden`；`UpdateSettings` 更新 autostart 与 app_access；`Logs` 调用 lifecycle.Logs。
+  - `manager_test.go`（临时 AppsDir/DataDir/RunDir/UnitDir + fake Lifecycle + fake Runner）：安装服务应用生成 `ffos-app-<id>.service` 文件，含 `ExecStart=` 且占位符 `${FFOS_APP_SOCKET}` 被替换为 `<RunDir>/apps/<id>/app.sock`、`Environment=FFOS_APP_ID=<id>`；调用 fake lifecycle 的 `Enable`/`Start`/`DaemonReload`；安装静态应用不调用 lifecycle、不写 unit，`Target.Kind=="static"`；`Stop/Start/Restart/Uninstall` 调用正确 lifecycle 方法与 unit 名；`Uninstall(deleteData=false)` 保留数据目录，`true` 删除；`List` 对普通用户只返回已授权应用；`Target` 对未授权普通用户返回 `ErrForbidden`；`UpdateSettings` 更新 autostart 与 app_access；`Logs` 调用 lifecycle.Logs。
   - `apps_handlers_test.go`：admin 上传合法 `.opkg` → 201；普通用户调 install → 403；GET `/apps` 过滤；PATCH 非 admin 403；上传损坏包 → 400 `APP_PACKAGE_INVALID`。
 - [ ] **Step 2: 运行测试确认失败**：`go test ./internal/apps ./internal/httpapi -v` FAIL。
 - [ ] **Step 3: 实现**
   - 校验规则：`schemaVersion==1`；`id` 正则 `^[a-z0-9]([a-z0-9.-]{0,62}[a-z0-9])?$`；`name`/`version`/`icon` 非空（icon 为相对路径且不含 `..`）；`entry.type in (iframe,url)`，`entry.path` 为空时默认 `/`，必须以 `/` 开头且不含 `..`；`trust` 为空或 `trusted`；`service!=nil` 时 `command` 非空、`command[0]` 为包内相对可执行路径（不含绝对路径/`..`），`upstream.kind` 为 `""`/`unix`/`tcp`（空按 `unix`）；`service==nil` 时必须有 `ui/index.html`。
   - 包解压：`archive/tar` + `compress/gzip`，循环校验每个 header 的 `Name`（`filepath.Clean` 后不得以 `..` 开头、不得绝对路径、不得以 `/` 结尾以外的类型）、`Typeflag` 仅允许 `TypeDir`/`TypeReg`（以及普通文件），限制总字节数；解压写入 `destDir` 临时目录，成功后由 Manager 重命名。
-  - 安装：校验 id 不存在 → 解压到 `<AppsDir>/.tmp-<rand>` → 计算 upstream（unix 固定 `<RunDir>/apps/<id>/app.sock`；tcp 通过 `net.Listen("tcp","127.0.0.1:0")` 取端口后关闭；static 无 upstream）→ 创建目录 `<AppsDir>/<id>`、`<DataDir>/apps/<id>`（数据目录权限 0700）、`<RunDir>/apps/<id>`；服务应用创建系统用户 `appUserName(id)`（`osdir-app-<前20位 [a-z0-9-] 字符>-<sha256(id)前6位 hex>`）调用 `useradd --system --no-create-home --shell /usr/sbin/nologin <user>`，`chown -R <user> <dataDir>`；生成 systemd unit（内容如下）并写 `<UnitDir>/osdir-app-<id>.service`；调用 `DaemonReload` → `Enable` → `Start`；写入 `apps` 表（`manifest_json`、`upstream_kind`、`upstream_addr`、`autostart=1`、`created_by`）；失败时回滚清理临时目录/已建目录/用户并返回错误。
+  - 安装：校验 id 不存在 → 解压到 `<AppsDir>/.tmp-<rand>` → 计算 upstream（unix 固定 `<RunDir>/apps/<id>/app.sock`；tcp 通过 `net.Listen("tcp","127.0.0.1:0")` 取端口后关闭；static 无 upstream）→ 创建目录 `<AppsDir>/<id>`、`<DataDir>/apps/<id>`（数据目录权限 0700）、`<RunDir>/apps/<id>`；服务应用创建系统用户 `appUserName(id)`（`ffos-app-<前20位 [a-z0-9-] 字符>-<sha256(id)前6位 hex>`）调用 `useradd --system --no-create-home --shell /usr/sbin/nologin <user>`，`chown -R <user> <dataDir>`；生成 systemd unit（内容如下）并写 `<UnitDir>/ffos-app-<id>.service`；调用 `DaemonReload` → `Enable` → `Start`；写入 `apps` 表（`manifest_json`、`upstream_kind`、`upstream_addr`、`autostart=1`、`created_by`）；失败时回滚清理临时目录/已建目录/用户并返回错误。
   - unit 模板：
     ```ini
     [Unit]
-    Description=osdir app <id>
+    Description=ffos app <id>
     After=network.target
 
     [Service]
     User=<appUser>
     WorkingDirectory=<AppsDir>/<id>
     ExecStart=<command... 占位符替换后的 argv>
-    Environment=OSDIR_APP_ID=<id>
-    Environment=OSDIR_APP_DATA_DIR=<DataDir>/apps/<id>
-    Environment=OSDIR_APP_CONFIG_DIR=<DataDir>/apps/<id>/config
-    Environment=OSDIR_APP_PORT=<port>
-    Environment=OSDIR_APP_SOCKET=<socket>
+    Environment=FFOS_APP_ID=<id>
+    Environment=FFOS_APP_DATA_DIR=<DataDir>/apps/<id>
+    Environment=FFOS_APP_CONFIG_DIR=<DataDir>/apps/<id>/config
+    Environment=FFOS_APP_PORT=<port>
+    Environment=FFOS_APP_SOCKET=<socket>
     Restart=on-failure
 
     [Install]
     WantedBy=multi-user.target
     ```
-    占位符替换（command 参数中）：`${OSDIR_APP_PORT}`、`${OSDIR_APP_SOCKET}`、`${OSDIR_APP_DATA_DIR}`、`${OSDIR_APP_CONFIG_DIR}`；argv 用空格拼接时参数含空格的需用双引号包裹（或简单规则：unit 用 `ExecStart=` 直接拼接并拒绝含空白/换行的参数；实现为校验 command 每个参数不含空白/控制字符，否则安装报错 `APP_COMMAND_INVALID`）。
+    占位符替换（command 参数中）：`${FFOS_APP_PORT}`、`${FFOS_APP_SOCKET}`、`${FFOS_APP_DATA_DIR}`、`${FFOS_APP_CONFIG_DIR}`；argv 用空格拼接时参数含空格的需用双引号包裹（或简单规则：unit 用 `ExecStart=` 直接拼接并拒绝含空白/换行的参数；实现为校验 command 每个参数不含空白/控制字符，否则安装报错 `APP_COMMAND_INVALID`）。
   - 生命周期方法调用 `systemctl`（`daemon-reload`、`enable --now`、`start`、`stop`、`restart`、`disable --now`、`is-active`、`journalctl -u <unit> -n <lines> --no-pager`）；`UpdateSettings` 修改 `autostart` 时同步调用 `Enable`/`Disable`；静态应用调用 `Start/Stop/Restart` 返回 409 `APP_NO_SERVICE`，`Logs` 返回空列表。
   - `Target`：查 `apps` 表 → admin 或 `app_access` 存在 → 根据 `upstream_kind/addr` 与 install 目录返回 Target（static 的 `UIDir=<AppsDir>/<id>/ui`）。
   - 审计：`app.install`、`app.uninstall`、`app.start`、`app.stop`、`app.restart`、`app.update`。
@@ -616,10 +616,10 @@
 - Produces: `gateway.New(checker TargetChecker) *Handler`（`type TargetChecker interface { Target(ctx context.Context, userID int64, role, appID string) (apps.Target, error) }`）；`(*Handler).Serve(w http.ResponseWriter, r *http.Request, userID int64, role string)`；HTTP 路由 `mux.Handle("/apps/", s.requireUser(http.HandlerFunc(s.handleAppGateway)))`。
 
 - [ ] **Step 1: 写失败测试** `gateway_test.go`（httptest 上游 + fake TargetChecker 或真实 Manager）
-  - 服务应用代理：上游 httptest server 记录收到的 `r.Header`、`r.URL.Path`、`r.Host`；请求 `/apps/foo/assets/a.js?x=1` 带 Cookie/伪造 `X-Osdir-User: evil`/`X-Forwarded-For: 1.2.3.4` → 上游看到路径 `/assets/a.js`、query `x=1`、`X-Osdir-User` 为当前登录用户名（不是 evil）、`X-Osdir-Role` 为 `admin`、`X-Osdir-User-Id` 正确、`X-Osdir-App-Id: foo`、`X-Forwarded-Prefix: /apps/foo`，且**不含 `Cookie`**、不含伪造的 `X-Forwarded-For`（或由 Proxy 重写为真实客户端 IP，测试断言不是 `1.2.3.4`）。
+  - 服务应用代理：上游 httptest server 记录收到的 `r.Header`、`r.URL.Path`、`r.Host`；请求 `/apps/foo/assets/a.js?x=1` 带 Cookie/伪造 `X-Ffos-User: evil`/`X-Forwarded-For: 1.2.3.4` → 上游看到路径 `/assets/a.js`、query `x=1`、`X-Ffos-User` 为当前登录用户名（不是 evil）、`X-Ffos-Role` 为 `admin`、`X-Ffos-User-Id` 正确、`X-Ffos-App-Id: foo`、`X-Forwarded-Prefix: /apps/foo`，且**不含 `Cookie`**、不含伪造的 `X-Forwarded-For`（或由 Proxy 重写为真实客户端 IP，测试断言不是 `1.2.3.4`）。
   - 权限：未认证（handler 外层 requireUser 返回 401）；`Target` 返回 `ErrForbidden` → 403 `APP_FORBIDDEN`；不存在 → 404 `APP_NOT_FOUND`。
   - 静态应用：`Target{Kind:"static", UIDir: tmp/ui}`，`/apps/foo/index.html` 返回 200 内容；`/apps/foo/../secret`/`%2e%2e` → 404/403 且不读到 `tmp/secret`；不存在路径时 SPA 回退返回 `index.html`。
-  - WebSocket：上游 httptest WebSocket echo（gorilla Upgrader）；通过 gateway dial `/apps/foo/ws` 带登录 Cookie（httptest.Server 包装整个 httpapi Server handler）；收到回显 `ping`；确认上游可见 `X-Osdir-User`。
+  - WebSocket：上游 httptest WebSocket echo（gorilla Upgrader）；通过 gateway dial `/apps/foo/ws` 带登录 Cookie（httptest.Server 包装整个 httpapi Server handler）；收到回显 `ping`；确认上游可见 `X-Ffos-User`。
   - 上游不可用：Target 指向不存在的 unix socket → 502 `GATEWAY_UPSTREAM`，JSON 错误信封。
 - [ ] **Step 2: 运行测试确认失败**：`go test ./internal/gateway -v` FAIL。
 - [ ] **Step 3: 实现**
@@ -628,7 +628,7 @@
   - 代理：
     - `unix`：`http.Transport{DialContext: ... net.Dial("unix", addr)}`，目标 URL `http://app`；
     - `tcp`：目标 `http://<addr>`；
-    - `httputil.ReverseProxy` 用 `Rewrite`（Go 1.20+）：`out.SetURL(target)`（保留 path 已剥离前缀）、删除 `X-Osdir-*`/`X-Forwarded-*`/`Cookie`、设置 `X-Forwarded-Prefix: /apps/<id>`、`X-Osdir-User-Id`、`X-Osdir-User`、`X-Osdir-Role`、`X-Osdir-App-Id`；`ErrorHandler` 写 502 JSON 错误并记录日志。
+    - `httputil.ReverseProxy` 用 `Rewrite`（Go 1.20+）：`out.SetURL(target)`（保留 path 已剥离前缀）、删除 `X-Ffos-*`/`X-Forwarded-*`/`Cookie`、设置 `X-Forwarded-Prefix: /apps/<id>`、`X-Ffos-User-Id`、`X-Ffos-User`、`X-Ffos-Role`、`X-Ffos-App-Id`；`ErrorHandler` 写 502 JSON 错误并记录日志。
     - `FlushInterval: -1` 支持流式/WebSocket；确认 `ReverseProxy` 对 `Upgrade` 头工作（gorilla 测试覆盖）。
   - 在 `httpapi.Server` 中加 `WithApps(m *apps.Manager)` 并在 `serve` 注入 `apps.NewManager(...)`（用默认目录与 `NewSystemdLifecycle` 的 `OSRunner`）；`Handler()` 中 `mux.Handle("/apps/", s.requireUser(http.HandlerFunc(s.handleAppGateway)))`；`handleAppGateway` 取 `UserFromContext` 并调用 gateway `Serve`。
 - [ ] **Step 4: 运行测试确认通过**：`go test ./internal/gateway ./internal/httpapi -v` PASS。
@@ -648,15 +648,15 @@
 - Produces:
   - `web/src/api/apps.ts`：`listApps()`、`installApp(file: File)`（FormData `package`）、`uninstallApp(id, deleteData?)`、`startApp/stopApp/restartApp(id)`、`updateApp(id, {autostart?, allowedUserIds?})`、`getAppLogs(id, lines?)`；类型 `AppView`。
   - `web/src/stores/apps.ts`：`useAppsStore`：`apps: AppView[]`、`loaded`；actions `load()`、`install(file)`、`uninstall(id, deleteData)`、`start/stop/restart(id)`、`update(id, patch)`、`logs(id)`；`getIframeAppDef(app: AppView): AppDef`（`id: 'app:'+app.id`、`kind:'iframe'`、`url:'/apps/'+app.id + (app.entry.path==='/'?'':app.entry.path)`、title/icon 来自 manifest）。
-  - 桌面壳启动时 `apps.load()`，开始菜单/桌面图标显示内置 + 已安装且当前用户可见的应用；点击 iframe 应用打开窗口并加载 `AppSurface`；`DesktopShell` 将 `osdir:context` 与 `handleAppMessage` 接入窗口。
+  - 桌面壳启动时 `apps.load()`，开始菜单/桌面图标显示内置 + 已安装且当前用户可见的应用；点击 iframe 应用打开窗口并加载 `AppSurface`；`DesktopShell` 将 `ffos:context` 与 `handleAppMessage` 接入窗口。
 - [ ] **Step 1: 写失败测试**
   - `apps.test.ts`：mock API：`load()` 写入 apps；`install(file)` 调用 `installApp` 后刷新列表；`getIframeAppDef` 生成正确 URL（entry.path `/` 与 `/ui` 两种情况）；`uninstall` 调用 delete 并刷新。
   - `AppsView.test.ts`：mock store：渲染应用列表与状态标签；admin 上传 `.opkg` 触发 install；点击停止调用 stop；删除打开 ConfirmDialog 后调用 uninstall；普通用户看不到启停/卸载/上传按钮；点击「日志」调用 logs 并展示行。
-  - `DesktopShell.test.ts`（追加或新测试）：已安装 iframe 应用出现在开始菜单，点击后打开窗口，`AppSurface` iframe `src` 为 `/apps/<id>/`；Host Bridge 收到 `osdir:window.setTitle` 更新窗口标题（可 mock AppSurface）。
+  - `DesktopShell.test.ts`（追加或新测试）：已安装 iframe 应用出现在开始菜单，点击后打开窗口，`AppSurface` iframe `src` 为 `/apps/<id>/`；Host Bridge 收到 `ffos:window.setTitle` 更新窗口标题（可 mock AppSurface）。
 - [ ] **Step 2: 运行测试确认失败**：`npm --prefix web test` FAIL。
 - [ ] **Step 3: 实现**
   - `AppsView`：表格列：图标/名称/版本/状态/自启/允许用户（admin 可编辑）/操作（安装上传、启动、停止、重启、卸载、日志）；上传 input `accept=".opkg,.tar.gz"`；`ConfirmDialog` 用于卸载；日志弹窗显示 `<pre>`。
-  - `DesktopShell` 加载 `useAppsStore().load()` 并传给 `getApps(user.role, apps)`；`open` 时将 iframe app 的 `url` 传入 windowStore；`AppSurface` 加载完成后发送 `osdir:context`；`window.addEventListener('message')` 只在 `event.source === iframe.contentWindow` 时调用 `handleAppMessage`。
+  - `DesktopShell` 加载 `useAppsStore().load()` 并传给 `getApps(user.role, apps)`；`open` 时将 iframe app 的 `url` 传入 windowStore；`AppSurface` 加载完成后发送 `ffos:context`；`window.addEventListener('message')` 只在 `event.source === iframe.contentWindow` 时调用 `handleAppMessage`。
   - 权限：普通用户只看到被授权应用；上传/启停/卸载/编辑仅 admin 显示。
 - [ ] **Step 4: 运行测试确认通过**：`npm --prefix web test` PASS；`npm --prefix web run build` PASS。
 - [ ] **Step 5: 全量验证**：`make build && go test ./...` PASS。不提交 git。
@@ -668,14 +668,14 @@
 **Files:**
 - Create: `docs/app-dev/manifest.schema.json`、`docs/app-dev/guide.md`、`scripts/pack-app.sh`、`examples/apps/static-hello/manifest.json`、`examples/apps/static-hello/icon.svg`、`examples/apps/static-hello/ui/index.html`、`examples/apps/service-demo/manifest.json`、`examples/apps/service-demo/icon.svg`、`examples/apps/service-demo/server/main.go`、`examples/apps/service-demo/ui/index.html`（service 应用也可以有静态页面？入口由 service 提供；保留 ui 可选）
 - Create tests: `internal/apps/examples_test.go`、`tests/pack_app_test.sh`（或 Go 测试 `internal/apps/examples_test.go` 同时校验打包脚本输出）
-- Modify: `docs/开发文档/详细设计/osdir/README.md`（补充应用开发接口交付位置）
+- Modify: `docs/开发文档/详细设计/ffos/README.md`（补充应用开发接口交付位置）
 
 **Interfaces:**
 - Consumes: Task 13 的 `apps.ParseManifest`/`ExtractPackage`。
 - Produces:
   - `scripts/pack-app.sh <app-dir> <output.opkg>`：校验 `manifest.json` 存在，按目录内容打包 tar.gz（保持 manifest.json 在包根），退出码 0/1；输出为 `tar -czf`。
   - `examples/apps/static-hello`：manifest（`schemaVersion:1`、id `com.example.static-hello`、entry iframe `/`、无 service、`trust:"trusted"`）。
-  - `examples/apps/service-demo`：manifest（id `com.example.service-demo`、entry iframe `/`、`service.command:["bin/server"]`、`upstream.kind:"unix"`）；`server/main.go`：Go 程序，读取 `OSDIR_APP_SOCKET`，监听 Unix socket，HTTP `/` 返回 HTML（显示 `X-Osdir-User`），`/api/hello` 返回 JSON `{"app":"service-demo","user":"<X-Osdir-User>"}`；打包前由 `Makefile` 或测试编译到 `bin/server`。
+  - `examples/apps/service-demo`：manifest（id `com.example.service-demo`、entry iframe `/`、`service.command:["bin/server"]`、`upstream.kind:"unix"`）；`server/main.go`：Go 程序，读取 `FFOS_APP_SOCKET`，监听 Unix socket，HTTP `/` 返回 HTML（显示 `X-Ffos-User`），`/api/hello` 返回 JSON `{"app":"service-demo","user":"<X-Ffos-User>"}`；打包前由 `Makefile` 或测试编译到 `bin/server`。
   - `docs/app-dev/guide.md`：按设计 6.7 写全四层契约：manifest 字段与示例、应用包目录、环境变量、运行契约（子路径、网关、身份头）、Host Bridge 消息（含版本 `v:1` 与示例代码）、两条开发路径（静态/服务）、`pack-app.sh` 用法、应用中心安装与调试方法、受信应用信任边界说明、常见错误（如未读 `X-Forwarded-Prefix`、未监听 socket）。
   - `docs/app-dev/manifest.schema.json`：JSON Schema（draft-07）覆盖全部字段与约束，`schemaVersion`、`id`、`name`、`version`、`description`、`icon`、`publisher`、`trust`、`entry`、`service`。
 - [ ] **Step 1: 写失败测试**
@@ -692,32 +692,32 @@
 
 **Files:**
 - Create: `tests/integration/run.sh`、`tests/qemu/run.sh`、`tests/qemu/README.md`、`scripts/measure-resources.sh`、`docs/deploy.md`
-- Modify: `deploy/osdir.service.example`、`deploy/config.toml.example`（如需要）、`Makefile`（`test-integration`、`measure`、`qemu-smoke` 目标可选）、`docs/开发文档/详细设计/osdir/README.md`、`docs/开发文档/测试记录/用例执行记录.md`、`测试日志.md`、`测试报告.md`
+- Modify: `deploy/ffos.service.example`、`deploy/config.toml.example`（如需要）、`Makefile`（`test-integration`、`measure`、`qemu-smoke` 目标可选）、`docs/开发文档/详细设计/ffos/README.md`、`docs/开发文档/测试记录/用例执行记录.md`、`测试日志.md`、`测试报告.md`
 
 **Interfaces:**
 - Consumes: 前面所有任务的可执行产物与示例应用。
 - Produces:
   - `tests/integration/run.sh`：在 Ubuntu 22.04/24.04 上（需 root 可选；非 root 跳过挂载/systemd 部分并输出 SKIP）执行端到端冒烟：
-    1. `make build` / 使用 `build/osdir`；创建临时 `data_dir` 与配置 `listen_addr=127.0.0.1:18080`；
-    2. 启动 `osdir serve`，检查 `/api/v1/setup/status` → `needsSetup:true`；
+    1. `make build` / 使用 `build/ffos`；创建临时 `data_dir` 与配置 `listen_addr=127.0.0.1:18080`；
+    2. 启动 `ffos serve`，检查 `/api/v1/setup/status` → `needsSetup:true`；
     3. 读取 `<data_dir>/setup-token`，`POST /api/v1/setup` 建 admin，保存 Cookie 与 CSRF；
     4. 创建用户、文件根（指向临时目录）、上传/列表/下载（含 Range）/删除；校验文件；
     5. `GET /api/v1/device/info`、`/api/v1/device/storage`、`/api/v1/metrics/current` 返回 200 且字段非空（可容忍传感器空）；
     6. 用 `scripts/pack-app.sh` 打静态示例并安装，访问 `/apps/com.example.static-hello/` 返回 200；构建 service-demo、打包、安装并访问 `/apps/com.example.service-demo/` 返回含当前用户名的页面；启动/停止/重启/卸载（非 root 环境用 fake? 注意真实 systemd 需要 root/systemd 运行；非 root 跳过并以 SKIP 记录）；
-    7. 若 root + systemctl 可用：验证 `osdir.service` 单元语法与 `osdir-app-*` 单元存在；loop 设备挂载/卸载（`losetup`/`mkfs.ext4`，需要 root）；
+    7. 若 root + systemctl 可用：验证 `ffos.service` 单元语法与 `ffos-app-*` 单元存在；loop 设备挂载/卸载（`losetup`/`mkfs.ext4`，需要 root）；
     8. 结束 kill 进程并清理临时目录；任何失败非 0 退出。
-  - `tests/qemu/run.sh`：参数/环境：`--arch x86_64|aarch64 --image <ubuntu-cloud-image> [--distro 22.04|24.04]`；检查 `qemu-system-*`、`qemu-img`、`cloud-localds` 是否存在，缺失输出明确错误退出 2；生成 cloud-init seed（user-data 通过共享目录/cloud-init 执行 `tests/integration/run.sh` 或安装 osdir 并冒烟），用 `-nographic`/串口收集输出，成功标志字符串 `OSDIR_SMOKE_OK` 时退出 0，否则非 0 并打印串口日志；arm64 使用 `-machine virt -cpu max` 与 UEFI 固件路径（可用 `QEMU_EFI` 环境变量指定）。
-  - `scripts/measure-resources.sh`：构建 `/usr/bin` 产物测量 `stat -c%s build/osdir`、启动服务后 `/proc/<pid>/status` 的 `VmRSS`，断言二进制 ≤ 40 MB、空闲 RSS ≤ 30 MB；输出结果表格；可用 `--json` 输出。任一超限退出 1。
-  - `docs/deploy.md`：手工部署步骤：创建系统用户/目录（`/etc/osdir`、`/userdata/ff_os`、`/run/ff_os`）、复制二进制到 `/usr/bin/osdir`、复制示例配置到 `/etc/osdir/config.toml`、安装 `osdir.service` 到 `/etc/systemd/system/`、`systemctl daemon-reload && systemctl enable --now osdir`、初始化管理员（`/api/v1/setup` 或 `osdir init-admin`）、升级说明（替换二进制并重启；第一版无自动迁移）；卸载步骤。
+  - `tests/qemu/run.sh`：参数/环境：`--arch x86_64|aarch64 --image <ubuntu-cloud-image> [--distro 22.04|24.04]`；检查 `qemu-system-*`、`qemu-img`、`cloud-localds` 是否存在，缺失输出明确错误退出 2；生成 cloud-init seed（user-data 通过共享目录/cloud-init 执行 `tests/integration/run.sh` 或安装 ffos 并冒烟），用 `-nographic`/串口收集输出，成功标志字符串 `FFOS_SMOKE_OK` 时退出 0，否则非 0 并打印串口日志；arm64 使用 `-machine virt -cpu max` 与 UEFI 固件路径（可用 `QEMU_EFI` 环境变量指定）。
+  - `scripts/measure-resources.sh`：构建 `/usr/bin` 产物测量 `stat -c%s build/ffos`、启动服务后 `/proc/<pid>/status` 的 `VmRSS`，断言二进制 ≤ 40 MB、空闲 RSS ≤ 30 MB；输出结果表格；可用 `--json` 输出。任一超限退出 1。
+  - `docs/deploy.md`：手工部署步骤：创建系统用户/目录（`/etc/ffos`、`/userdata/ff_os`、`/run/ff_os`）、复制二进制到 `/usr/bin/ffos`、复制示例配置到 `/etc/ffos/config.toml`、安装 `ffos.service` 到 `/etc/systemd/system/`、`systemctl daemon-reload && systemctl enable --now ffos`、初始化管理员（`/api/v1/setup` 或 `ffos init-admin`）、升级说明（替换二进制并重启；第一版无自动迁移）；卸载步骤。
 - [ ] **Step 1: 写脚本失败/语法测试**
   - `bash -n tests/integration/run.sh tests/qemu/run.sh scripts/measure-resources.sh scripts/pack-app.sh` 通过。
-  - `scripts/measure-resources.sh --check-binary`（或直接运行时）对 `build/osdir` 输出大小；先在未实现前运行预期失败/缺失（记录失败）。
+  - `scripts/measure-resources.sh --check-binary`（或直接运行时）对 `build/ffos` 输出大小；先在未实现前运行预期失败/缺失（记录失败）。
 - [ ] **Step 2: 运行脚本相关检查确认失败**：`bash -n` 或目标脚本缺席导致失败。
 - [ ] **Step 3: 实现**（按 Interfaces 写；脚本用 `set -euo pipefail`、临时目录 `mktemp -d` 与 `trap` 清理；`curl` 失败时输出响应体）。
 - [ ] **Step 4: 本机执行集成冒烟（非 root 至少跑 API/示例/静态网关部分）**：`bash tests/integration/run.sh`；记录结果到 `docs/开发文档/测试记录/`；`bash scripts/measure-resources.sh` 验证资源预算。
 - [ ] **Step 5: 测试文档与收尾**：
   - 按实际结果更新 `docs/开发文档/测试记录/测试日志.md`、`用例执行记录.md`、`测试报告.md`（含 `TASK-001` 与日期 2026-12-21 之后的记录；`测试报告.md` 的「阶段报告」章节提到 TASK-001）；
-  - 更新 `docs/开发文档/需求分析/index.md`、`任务列表/index.md`、`详细设计/osdir/README.md` 状态与修改日志；
+  - 更新 `docs/开发文档/需求分析/index.md`、`任务列表/index.md`、`详细设计/ffos/README.md` 状态与修改日志；
   - 运行 `python3 tools/doc_kit/doc_lint.py`（0 error）与 `python3 tools/doc_kit/doc_flow.py check`（在完成证据与「已执行」后通过）；
   - 不自动提交 git；`doc_flow.py close` 仅在测试证据齐全且用户同意收尾时执行。
 - [ ] **Step 6: 验证全部验收命令**：`make test`、`make web-test`、`make build-linux-amd64`、`make build-linux-arm64` 全部成功；`QEMU` 脚本在具备 QEMU 与镜像的环境执行并通过（本机缺 QEMU 时记录未跑原因与安装说明）。

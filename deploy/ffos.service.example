@@ -1,10 +1,10 @@
 [Unit]
-Description=osdir Web management desktop
+Description=ffos Web management desktop
 After=network.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/osdir serve --config /etc/osdir/config.toml
+ExecStart=/usr/bin/ffos serve --config /etc/ffos/config.toml
 Restart=on-failure
 Environment=GOMEMLIMIT=128MiB
 

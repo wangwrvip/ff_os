@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"osdir/internal/auth"
+	"ffos/internal/auth"
 )
 
 // userDetail 是用户管理接口返回的用户完整视图。

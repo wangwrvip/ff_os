@@ -3,7 +3,7 @@
   "id": "com.example.app",
   "name": "Example App",
   "version": "0.1.0",
-  "description": "Example App osdir app",
+  "description": "Example App ffos app",
   "icon": "icon.svg",
   "trust": "trusted",
   "entry": {

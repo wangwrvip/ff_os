@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"osdir/internal/platform"
+	"ffos/internal/platform"
 )
 
 // SystemInfo 读取系统基础信息：/etc/os-release、内核版本、/proc/cpuinfo、

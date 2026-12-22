@@ -14,8 +14,10 @@ export interface AppDef {
   id: string
   /** 桌面图标与窗口标题显示名。 */
   title: string
-  /** 桌面图标字符（内置应用使用简单字符/符号，安装应用可由后端提供）。 */
+  /** 图标字符或 manifest 图标路径（内置应用使用简单字符/符号）。 */
   icon: string
+  /** 已安装应用的图标图片地址（/api/v1/apps/<id>/icon）；内置应用为空。 */
+  iconUrl?: string
   /** 渲染方式：native 渲染 Vue 组件，iframe 通过 AppSurface 加载统一网关地址，url 新标签打开。 */
   kind: 'native' | 'iframe' | 'url'
   /** 原生应用组件（仅 kind === 'native'）。 */

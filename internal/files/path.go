@@ -9,21 +9,19 @@ import (
 	"path/filepath"
 	"strings"
 
-	"osdir/internal/auth"
+	"ffos/internal/auth"
 )
 
-// loadRoot 查询文件根（不存在返回 ErrNotFound）。
+// loadRoot 校验并返回固定文件根（rootID 必须等于固定根 id；否则返回 ErrNotFound）。
 func (s *Service) loadRoot(ctx context.Context, rootID int64) (Root, error) {
-	var r Root
-	err := s.db.QueryRowContext(ctx, `SELECT id, name, path FROM file_roots WHERE id = ?`, rootID).
-		Scan(&r.ID, &r.Name, &r.Path)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Root{}, ErrNotFound
-	}
+	root, err := s.EnsureRoot(ctx)
 	if err != nil {
 		return Root{}, err
 	}
-	return r, nil
+	if rootID != root.ID {
+		return Root{}, ErrNotFound
+	}
+	return root, nil
 }
 
 // checkAccess 校验用户对根的权限：管理员始终 rw；普通用户无授权返回 ErrForbidden，

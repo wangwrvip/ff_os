@@ -1,5 +1,5 @@
-// Package files 实现文件管理的核心业务：授权根、路径安全、文件 CRUD、
-// 上传（原子写入）、搜索与根/授权管理。HTTP 层只负责参数解析与错误映射。
+// Package files 实现文件管理的核心业务：固定文件空间（<data_root>/files）、路径安全、
+// 文件 CRUD、上传（原子写入）、搜索与用户授权。HTTP 层只负责参数解析与错误映射。
 package files
 
 import (
@@ -12,10 +12,11 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
-	"osdir/internal/auth"
+	"ffos/internal/auth"
 )
 
 // 文件操作错误哨兵；HTTP 层据此映射状态码与语义错误码。
@@ -24,9 +25,9 @@ var (
 	ErrNotFound = errors.New("file not found")
 	// ErrAlreadyExists 目标路径已存在（mkdir/rename/copy/move/上传目录冲突等）。
 	ErrAlreadyExists = errors.New("target already exists")
-	// ErrPathEscape 路径越出授权根（绝对路径、.. 穿越或符号链接逃逸）。
+	// ErrPathEscape 路径越出固定文件空间（绝对路径、.. 穿越或符号链接逃逸）。
 	ErrPathEscape = errors.New("path escapes root")
-	// ErrForbidden 当前用户未获该根授权，或只读授权执行写操作。
+	// ErrForbidden 当前用户未获固定文件空间授权，或只读授权执行写操作。
 	ErrForbidden = errors.New("forbidden")
 	// ErrInvalid 参数或操作非法（删除根、复制到子路径、非法文件名等）。
 	ErrInvalid = errors.New("invalid file operation")
@@ -35,7 +36,7 @@ var (
 )
 
 // UploadTempPrefix 是上传临时文件前缀；成功原子重命名后不残留。
-const UploadTempPrefix = ".osdir-upload-"
+const UploadTempPrefix = ".ffos-upload-"
 
 // MaxUploadBytes 是单次上传大小上限（2 GiB）。
 const MaxUploadBytes int64 = 2 << 30
@@ -78,21 +79,131 @@ const (
 	MaxCopyBytes int64 = 10 << 30
 )
 
-// Service 聚合文件业务所需的数据库连接。
+// FixedRootName 是固定文件空间根在界面与接口中的展示名称。
+const FixedRootName = "文件空间"
+
+// Service 聚合文件业务所需的数据库连接与固定根信息。
+// 文件管理只允许访问配置 data_root 下的 files 子目录，不允许配置任意宿主机路径。
 type Service struct {
 	db *sql.DB
+	// dataRoot 是配置文件中的 data_root；filesDir 固定为 <data_root>/files。
+	dataRoot string
+	filesDir string
+	// mu 保护 fixedRoot 的一次性初始化；DB 查询仍由调用方按需执行。
+	mu sync.Mutex
+	// fixedRoot 缓存 EnsureRoot 后的固定根信息；nil 表示尚未初始化。
+	fixedRoot *Root
 	// copySem 限制并发复制数；uploadSem 限制并发上传数。
 	copySem   chan struct{}
 	uploadSem chan struct{}
 }
 
-// NewService 创建文件服务。
-func NewService(db *sql.DB) *Service {
+// NewService 创建文件服务；固定根路径由 dataRoot 派生为 <dataRoot>/files。
+// 参数 dataRoot 为配置文件 data_root（应为绝对路径）；数据库记录与实际目录由 EnsureRoot 初始化。
+func NewService(db *sql.DB, dataRoot string) *Service {
+	root := strings.TrimSpace(dataRoot)
+	filesDir := ""
+	if root != "" {
+		filesDir = filepath.Join(filepath.Clean(root), "files")
+	}
 	return &Service{
 		db:        db,
+		dataRoot:  root,
+		filesDir:  filesDir,
 		copySem:   make(chan struct{}, maxConcurrentCopies),
 		uploadSem: make(chan struct{}, maxConcurrentUploads),
 	}
+}
+
+// EnsureRoot 确保固定文件空间目录存在，并把数据库中的 file_roots 同步为唯一固定根。
+// 用途：启动/首次访问时创建 <data_root>/files，清理历史上可能配置的任意路径根及其授权，
+// 保证接口与文件操作只能看到该固定根。
+// 返回固定根（Access 固定为 rw）；配置非法、目录创建或数据库写入失败时返回错误。
+func (s *Service) EnsureRoot(ctx context.Context) (Root, error) {
+	if s.filesDir == "" || !filepath.IsAbs(s.filesDir) {
+		return Root{}, fmt.Errorf("%w: data_root must be an absolute path", ErrInvalid)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.fixedRoot != nil {
+		return *s.fixedRoot, nil
+	}
+	// 固定文件空间目录必须存在；使用 0755 便于管理员/备份工具按主机权限访问，
+	// 真正访问控制由 ffos 的登录、角色与 user_file_roots 授权完成。
+	if err := os.MkdirAll(s.filesDir, 0o755); err != nil {
+		return Root{}, fmt.Errorf("create fixed files dir: %w", err)
+	}
+	if err := os.Chmod(s.filesDir, 0o755); err != nil {
+		return Root{}, fmt.Errorf("chmod fixed files dir: %w", err)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Root{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	rows, err := tx.QueryContext(ctx, `SELECT id, path FROM file_roots ORDER BY id`)
+	if err != nil {
+		return Root{}, err
+	}
+	type rootRow struct {
+		id   int64
+		path string
+	}
+	var existing []rootRow
+	for rows.Next() {
+		var row rootRow
+		if err := rows.Scan(&row.id, &row.path); err != nil {
+			_ = rows.Close()
+			return Root{}, err
+		}
+		existing = append(existing, row)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return Root{}, err
+	}
+	_ = rows.Close()
+	var fixedID int64
+	for _, row := range existing {
+		if filepath.Clean(row.path) == s.filesDir {
+			fixedID = row.id
+			break
+		}
+	}
+	if fixedID != 0 {
+		// 固定根已存在：删除其他任意路径根（级联删除对应授权），并强制名称/路径为固定值。
+		if _, err := tx.ExecContext(ctx, `DELETE FROM file_roots WHERE id <> ?`, fixedID); err != nil {
+			return Root{}, err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE file_roots SET name = ?, path = ? WHERE id = ?`, FixedRootName, s.filesDir, fixedID); err != nil {
+			return Root{}, err
+		}
+	} else {
+		// 不存在固定根：清空旧根配置后插入唯一固定根。
+		if _, err := tx.ExecContext(ctx, `DELETE FROM file_roots`); err != nil {
+			return Root{}, err
+		}
+		res, err := tx.ExecContext(ctx,
+			`INSERT INTO file_roots (name, path, created_at) VALUES (?, ?, ?)`,
+			FixedRootName, s.filesDir, time.Now().Unix())
+		if err != nil {
+			return Root{}, err
+		}
+		fixedID, err = res.LastInsertId()
+		if err != nil {
+			return Root{}, err
+		}
+	}
+	// 清理不属于固定根的历史授权（外键级联通常已处理，这里显式兜底）。
+	if _, err := tx.ExecContext(ctx, `DELETE FROM user_file_roots WHERE root_id <> ?`, fixedID); err != nil {
+		return Root{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Root{}, err
+	}
+	root := Root{ID: fixedID, Name: FixedRootName, Path: s.filesDir, Access: "rw"}
+	s.fixedRoot = &root
+	return root, nil
 }
 
 // acquire 获取信号量；ctx 取消时返回 ctx.Err()。
@@ -108,155 +219,53 @@ func acquire(ctx context.Context, sem chan struct{}) error {
 // release 释放信号量。
 func release(sem chan struct{}) { <-sem }
 
-// RootsForUser 返回用户可访问的文件根；管理员对所有根拥有 rw 权限。
+// RootsForUser 返回用户可访问的文件根：固定文件空间。
+// 管理员始终拥有 rw；普通用户默认无权限，仅在 user_file_roots 中有授权时返回对应 rw/ro。
 func (s *Service) RootsForUser(ctx context.Context, userID int64, role string) ([]Root, error) {
-	roots := make([]Root, 0)
+	root, err := s.EnsureRoot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	roots := make([]Root, 0, 1)
 	if role == auth.RoleAdmin {
-		rows, err := s.db.QueryContext(ctx, `SELECT id, name, path FROM file_roots ORDER BY name, id`)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var r Root
-			if err := rows.Scan(&r.ID, &r.Name, &r.Path); err != nil {
-				return nil, err
-			}
-			r.Access = "rw"
-			roots = append(roots, r)
-		}
-		return roots, rows.Err()
+		return append(roots, root), nil
 	}
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT r.id, r.name, r.path, ufr.access
-		 FROM file_roots r JOIN user_file_roots ufr ON ufr.root_id = r.id
-		 WHERE ufr.user_id = ? ORDER BY r.name, r.id`, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var r Root
-		if err := rows.Scan(&r.ID, &r.Name, &r.Path, &r.Access); err != nil {
-			return nil, err
-		}
-		roots = append(roots, r)
-	}
-	return roots, rows.Err()
-}
-
-// ListRoots 返回全部文件根（管理员视图，access 固定为 rw）。
-func (s *Service) ListRoots(ctx context.Context) ([]Root, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, path FROM file_roots ORDER BY name, id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	roots := make([]Root, 0)
-	for rows.Next() {
-		var r Root
-		if err := rows.Scan(&r.ID, &r.Name, &r.Path); err != nil {
-			return nil, err
-		}
-		r.Access = "rw"
-		roots = append(roots, r)
-	}
-	return roots, rows.Err()
-}
-
-// GetRoot 查询单个文件根；不存在返回 ErrNotFound。
-func (s *Service) GetRoot(ctx context.Context, id int64) (Root, error) {
-	var r Root
-	err := s.db.QueryRowContext(ctx, `SELECT id, name, path FROM file_roots WHERE id = ?`, id).Scan(&r.ID, &r.Name, &r.Path)
+	var access string
+	err = s.db.QueryRowContext(ctx,
+		`SELECT access FROM user_file_roots WHERE user_id = ? AND root_id = ?`,
+		userID, root.ID).Scan(&access)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Root{}, ErrNotFound
+		return roots, nil
 	}
 	if err != nil {
-		return Root{}, err
+		return nil, err
 	}
-	r.Access = "rw"
-	return r, nil
+	if access != "rw" && access != "ro" {
+		return roots, nil
+	}
+	root.Access = access
+	return append(roots, root), nil
 }
 
-// validateRootFields 校验根名称与路径：名称非空，路径必须为已存在的绝对目录。
-func validateRootFields(name, path string) (string, string, error) {
-	name = strings.TrimSpace(name)
-	if name == "" || strings.ContainsRune(name, 0) {
-		return "", "", fmt.Errorf("%w: root name is required", ErrInvalid)
-	}
-	if path == "" || strings.ContainsRune(path, 0) || !filepath.IsAbs(path) {
-		return "", "", fmt.Errorf("%w: root path must be absolute", ErrInvalid)
-	}
-	cleaned := filepath.Clean(path)
-	info, err := os.Stat(cleaned)
-	if err != nil || !info.IsDir() {
-		return "", "", fmt.Errorf("%w: root path must be an existing directory", ErrInvalid)
-	}
-	return name, cleaned, nil
-}
-
-// isUniqueConstraintError 判断 SQLite 错误是否为唯一约束冲突。
-func isUniqueConstraintError(err error) bool {
-	return err != nil && strings.Contains(strings.ToLower(err.Error()), "unique")
-}
-
-// CreateRoot 创建文件根（校验名称、绝对存在的目录路径与路径唯一）。
-func (s *Service) CreateRoot(ctx context.Context, name, path string) (Root, error) {
-	name, path, err := validateRootFields(name, path)
+// ListRoots 返回固定文件根（管理员视图，access 固定为 rw）。
+func (s *Service) ListRoots(ctx context.Context) ([]Root, error) {
+	root, err := s.EnsureRoot(ctx)
 	if err != nil {
-		return Root{}, err
+		return nil, err
 	}
-	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO file_roots (name, path, created_at) VALUES (?, ?, ?)`,
-		name, path, time.Now().Unix())
-	if err != nil {
-		if isUniqueConstraintError(err) {
-			return Root{}, ErrAlreadyExists
-		}
-		return Root{}, err
-	}
-	id, _ := res.LastInsertId()
-	return Root{ID: id, Name: name, Path: path, Access: "rw"}, nil
+	return []Root{root}, nil
 }
 
-// UpdateRoot 更新文件根名称与路径（要求根已存在，路径校验同 CreateRoot）。
-func (s *Service) UpdateRoot(ctx context.Context, id int64, name, path string) (Root, error) {
-	if _, err := s.GetRoot(ctx, id); err != nil {
-		return Root{}, err
-	}
-	name, path, err := validateRootFields(name, path)
-	if err != nil {
-		return Root{}, err
-	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE file_roots SET name = ?, path = ? WHERE id = ?`, name, path, id); err != nil {
-		if isUniqueConstraintError(err) {
-			return Root{}, ErrAlreadyExists
-		}
-		return Root{}, err
-	}
-	return Root{ID: id, Name: name, Path: path, Access: "rw"}, nil
-}
-
-// DeleteRoot 删除文件根配置（user_file_roots 通过外键级联删除；不删除磁盘文件）。
-func (s *Service) DeleteRoot(ctx context.Context, id int64) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM file_roots WHERE id = ?`, id)
-	if err != nil {
-		return err
-	}
-	affected, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if affected == 0 {
-		return ErrNotFound
-	}
-	return nil
-}
-
-// SetUserRoots 覆盖设置某用户可访问的根与权限（事务内先删后插）。
+// SetUserRoots 覆盖设置某用户对固定文件空间的访问权限（事务内先删后插）。
+// 仅允许授权固定根（EnsureRoot 返回的 id）；未知根 id、非法 access 或重复项返回 ErrInvalid。
+// grants 为空表示撤销该用户的全部文件访问权限。
 func (s *Service) SetUserRoots(ctx context.Context, userID int64, grants []RootGrant) error {
 	if userID <= 0 {
 		return fmt.Errorf("%w: invalid user", ErrInvalid)
+	}
+	root, err := s.EnsureRoot(ctx)
+	if err != nil {
+		return err
 	}
 	var count int
 	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE id = ?`, userID).Scan(&count); err != nil {
@@ -267,8 +276,8 @@ func (s *Service) SetUserRoots(ctx context.Context, userID int64, grants []RootG
 	}
 	seen := make(map[int64]bool, len(grants))
 	for _, g := range grants {
-		if g.RootID <= 0 {
-			return fmt.Errorf("%w: invalid rootId", ErrInvalid)
+		if g.RootID != root.ID {
+			return fmt.Errorf("%w: root %d is not the fixed file space", ErrInvalid, g.RootID)
 		}
 		if g.Access != "rw" && g.Access != "ro" {
 			return fmt.Errorf("%w: access must be rw or ro", ErrInvalid)
@@ -277,13 +286,6 @@ func (s *Service) SetUserRoots(ctx context.Context, userID int64, grants []RootG
 			return fmt.Errorf("%w: duplicate rootId", ErrInvalid)
 		}
 		seen[g.RootID] = true
-		var roots int
-		if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM file_roots WHERE id = ?`, g.RootID).Scan(&roots); err != nil {
-			return err
-		}
-		if roots == 0 {
-			return fmt.Errorf("%w: root %d does not exist", ErrInvalid, g.RootID)
-		}
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -619,7 +621,7 @@ func (s *Service) Delete(ctx context.Context, userID int64, role string, rootID 
 }
 
 // Upload 把 r 的内容原子写入目标目录下的 filename：
-// 先写入该目录内的临时文件（.osdir-upload-*），Sync 后重命名覆盖目标；任何失败都清理临时文件。
+// 先写入该目录内的临时文件（.ffos-upload-*），Sync 后重命名覆盖目标；任何失败都清理临时文件。
 // filename 会先经 filepath.Base 规整（例如 "../evil.txt" 写入目录中的 "evil.txt"）。
 func (s *Service) Upload(ctx context.Context, userID int64, role string, rootID int64, dirRel, filename string, r io.Reader) error {
 	if err := acquire(ctx, s.uploadSem); err != nil {
@@ -683,9 +685,13 @@ func (s *Service) Upload(ctx context.Context, userID int64, role string, rootID 
 	return nil
 }
 
-// UserRoots 返回指定用户当前的文件根授权列表（管理员查看/编辑用户授权用）。
-// 用户不存在返回 ErrNotFound。
+// UserRoots 返回指定用户当前对固定文件空间的授权列表（管理员查看/编辑用户授权用）。
+// 用户不存在返回 ErrNotFound；未授权返回空切片。
 func (s *Service) UserRoots(ctx context.Context, userID int64) ([]RootGrant, error) {
+	root, err := s.EnsureRoot(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var count int
 	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE id = ?`, userID).Scan(&count); err != nil {
 		return nil, err
@@ -693,19 +699,19 @@ func (s *Service) UserRoots(ctx context.Context, userID int64) ([]RootGrant, err
 	if count == 0 {
 		return nil, ErrNotFound
 	}
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT root_id, access FROM user_file_roots WHERE user_id = ? ORDER BY root_id`, userID)
+	grants := make([]RootGrant, 0, 1)
+	var access string
+	err = s.db.QueryRowContext(ctx,
+		`SELECT access FROM user_file_roots WHERE user_id = ? AND root_id = ?`,
+		userID, root.ID).Scan(&access)
+	if errors.Is(err, sql.ErrNoRows) {
+		return grants, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	grants := make([]RootGrant, 0)
-	for rows.Next() {
-		var g RootGrant
-		if err := rows.Scan(&g.RootID, &g.Access); err != nil {
-			return nil, err
-		}
-		grants = append(grants, g)
+	if access == "rw" || access == "ro" {
+		grants = append(grants, RootGrant{RootID: root.ID, Access: access})
 	}
-	return grants, rows.Err()
+	return grants, nil
 }

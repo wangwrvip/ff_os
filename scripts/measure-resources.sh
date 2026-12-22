@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# 测量 osdir 资源占用：二进制大小、空闲 RSS 与轻载峰值 RSS，并对照设计预算。
+# 测量 ffos 资源占用：二进制大小、空闲 RSS 与轻载峰值 RSS，并对照设计预算。
 # 用法：scripts/measure-resources.sh [--json] [--check-binary]
-#   --check-binary  仅测量 build/osdir 大小并校验 ≤ 40 MB
+#   --check-binary  仅测量 build/ffos 大小并校验 ≤ 40 MB
 #   --json          以 JSON 输出结果
 # 退出码：0 全部在预算内；1 存在超限或测量失败；2 参数错误。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BIN="$ROOT/build/osdir"
+BIN="$ROOT/build/ffos"
 JSON=0
 CHECK_BINARY_ONLY=0
 for arg in "$@"; do
@@ -63,7 +63,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-ADDR="${OSDIR_MEASURE_ADDR:-127.0.0.1:18081}"
+ADDR="${FFOS_MEASURE_ADDR:-127.0.0.1:18081}"
 BASE="http://$ADDR"
 cat > "$TMP/config.toml" <<CONF
 listen_addr = "$ADDR"
@@ -81,14 +81,14 @@ for _ in $(seq 1 100); do
   if [ "$code" = "200" ]; then READY=1; break; fi
   if ! kill -0 "$PID" 2>/dev/null; then
     cat "$TMP/server.log" >&2 || true
-    echo "[measure] osdir 提前退出" >&2
+    echo "[measure] ffos 提前退出" >&2
     exit 1
   fi
   sleep 0.1
 done
 if [ "$READY" -ne 1 ]; then
   cat "$TMP/server.log" >&2 || true
-  echo "[measure] osdir 未就绪" >&2
+  echo "[measure] ffos 未就绪" >&2
   exit 1
 fi
 

@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://osdir.local/schema/manifest.schema.json",
-  "title": "osdir 应用清单（manifest.json）",
-  "description": "osdir 应用包（.opkg）根目录 manifest.json 的 JSON Schema，对应 schemaVersion 1。",
+  "$id": "https://ffos.local/schema/manifest.schema.json",
+  "title": "ffos 应用清单（manifest.json）",
+  "description": "ffos 应用包（.opkg）根目录 manifest.json 的 JSON Schema，对应 schemaVersion 1。",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "id", "name", "version", "icon", "entry"],
@@ -72,13 +72,13 @@
     "service": {
       "type": "object",
       "additionalProperties": false,
-      "description": "可选；缺省表示纯静态应用，由 osdir 托管 ui/。",
+      "description": "可选；缺省表示纯静态应用，由 ffos 托管 ui/。",
       "required": ["command"],
       "properties": {
         "command": {
           "type": "array",
           "minItems": 1,
-          "description": "启动命令 argv；首项为相对应用包根目录的可执行文件路径，参数不可包含空白或控制字符，支持 ${OSDIR_APP_*} 占位符。",
+          "description": "启动命令 argv；首项为相对应用包根目录的可执行文件路径，参数不可包含空白或控制字符，支持 ${FFOS_APP_*} 占位符。",
           "items": {
             "type": "string",
             "minLength": 1,
@@ -93,7 +93,7 @@
               "type": "string",
               "enum": ["unix", "tcp"],
               "default": "unix",
-              "description": "上游类型：unix（默认，/run/ff_os/apps/<id>/app.sock）或 tcp（127.0.0.1 上由 osdir 分配端口）。"
+              "description": "上游类型：unix（默认，/run/ff_os/apps/<id>/app.sock）或 tcp（127.0.0.1 上由 ffos 分配端口）。"
             }
           }
         }

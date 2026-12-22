@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"osdir/internal/files"
+	"ffos/internal/files"
 )
 
 // ---------- 通用辅助 ----------
@@ -129,87 +129,6 @@ func (s *Server) handleListFileRoots(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"roots": roots})
-}
-
-// createFileRootRequest 是新增文件根请求体。
-type createFileRootRequest struct {
-	Name string `json:"name"`
-	Path string `json:"path"`
-}
-
-// handleCreateFileRoot 新增文件根（POST /file-roots，管理员）。
-func (s *Server) handleCreateFileRoot(w http.ResponseWriter, r *http.Request) {
-	var req createFileRootRequest
-	if !decodeJSON(w, r, &req) {
-		return
-	}
-	root, err := s.files.CreateRoot(r.Context(), req.Name, req.Path)
-	if err != nil {
-		s.auditFromRequest(r, "file_root.create", req.Name+"="+req.Path, "error", err.Error())
-		writeRootServiceError(w, err, false)
-		return
-	}
-	s.auditFromRequest(r, "file_root.create", fmt.Sprintf("root=%d %s=%s", root.ID, root.Name, root.Path), "ok", "")
-	writeJSON(w, http.StatusCreated, root)
-}
-
-// updateFileRootRequest 是修改文件根请求体（字段可选，未提供则保持原值）。
-type updateFileRootRequest struct {
-	Name *string `json:"name"`
-	Path *string `json:"path"`
-}
-
-// handleUpdateFileRoot 修改文件根（PATCH /file-roots/{id}，管理员）。
-func (s *Server) handleUpdateFileRoot(w http.ResponseWriter, r *http.Request) {
-	id, err := parsePositiveID(r.PathValue("id"))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "FILE_ROOT_INVALID", "invalid root id")
-		return
-	}
-	var req updateFileRootRequest
-	if !decodeJSON(w, r, &req) {
-		return
-	}
-	if req.Name == nil && req.Path == nil {
-		writeError(w, http.StatusBadRequest, "FILE_ROOT_INVALID", "nothing to update")
-		return
-	}
-	current, err := s.files.GetRoot(r.Context(), id)
-	if err != nil {
-		writeRootServiceError(w, err, false)
-		return
-	}
-	name, path := current.Name, current.Path
-	if req.Name != nil {
-		name = *req.Name
-	}
-	if req.Path != nil {
-		path = *req.Path
-	}
-	root, err := s.files.UpdateRoot(r.Context(), id, name, path)
-	if err != nil {
-		s.auditFromRequest(r, "file_root.update", fmt.Sprintf("root=%d", id), "error", err.Error())
-		writeRootServiceError(w, err, false)
-		return
-	}
-	s.auditFromRequest(r, "file_root.update", fmt.Sprintf("root=%d %s=%s", id, name, path), "ok", "")
-	writeJSON(w, http.StatusOK, root)
-}
-
-// handleDeleteFileRoot 删除文件根（DELETE /file-roots/{id}，管理员）。
-func (s *Server) handleDeleteFileRoot(w http.ResponseWriter, r *http.Request) {
-	id, err := parsePositiveID(r.PathValue("id"))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "FILE_ROOT_INVALID", "invalid root id")
-		return
-	}
-	if err := s.files.DeleteRoot(r.Context(), id); err != nil {
-		s.auditFromRequest(r, "file_root.delete", fmt.Sprintf("root=%d", id), "error", err.Error())
-		writeRootServiceError(w, err, false)
-		return
-	}
-	s.auditFromRequest(r, "file_root.delete", fmt.Sprintf("root=%d", id), "ok", "")
-	w.WriteHeader(http.StatusNoContent)
 }
 
 // setUserFileRootsRequest 是覆盖设置用户文件根授权的请求体。

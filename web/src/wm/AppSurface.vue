@@ -2,7 +2,7 @@
 /**
  * iframe 应用承载组件（AppSurface）：
  * - 以 sandbox 属性加载统一网关下的应用页面；
- * - iframe 加载完成后发送 osdir:context（用户、主题、语言、appId）；
+ * - iframe 加载完成后发送 ffos:context（用户、主题、语言、appId）；
  * - 监听该 iframe 的 postMessage，仅转发来源匹配的消息给 Host Bridge 处理器。
  */
 import { onBeforeUnmount, onMounted, ref } from 'vue'
@@ -28,7 +28,7 @@ const frame = ref<HTMLIFrameElement | null>(null)
 /** iframe 加载完成后向应用注入上下文消息（目标 origin 由 sandbox/网关同源策略约束，使用 '*'）。 */
 function sendContext(): void {
   const context: HostBridgeMessage = {
-    type: 'osdir:context',
+    type: 'ffos:context',
     v: VERSION,
     appId: props.appId,
     user: { name: auth.user?.username ?? '', role: auth.user?.role ?? '' },

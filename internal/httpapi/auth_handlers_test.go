@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"osdir/internal/auth"
-	"osdir/internal/config"
-	"osdir/internal/httpapi"
-	"osdir/internal/store"
+	"ffos/internal/auth"
+	"ffos/internal/config"
+	"ffos/internal/httpapi"
+	"ffos/internal/store"
 )
 
 // testEnv 封装一套临时 SQLite + httpapi.Server 测试环境。
@@ -38,7 +38,7 @@ func newEnv(t *testing.T, cfgMod func(*config.Config)) *testEnv {
 func newEnvWithOpts(t *testing.T, cfgMod func(*config.Config), opts ...httpapi.ServerOption) *testEnv {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := store.Open(filepath.Join(dir, "osdir.db"))
+	db, err := store.Open(filepath.Join(dir, "ffos.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -115,9 +115,9 @@ func (e *testEnv) setupAdmin() (*http.Cookie, string) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		e.t.Fatalf("decode setup response: %v", err)
 	}
-	cookie := findCookie(rec, "osdir_session")
+	cookie := findCookie(rec, "ffos_session")
 	if cookie == nil {
-		e.t.Fatal("setup response missing osdir_session cookie")
+		e.t.Fatal("setup response missing ffos_session cookie")
 	}
 	return cookie, resp.CSRFToken
 }
@@ -162,7 +162,7 @@ func TestSetupFlow(t *testing.T) {
 	if resp.User.Username != "admin" || resp.User.Role != "admin" || resp.CSRFToken == "" {
 		t.Fatalf("unexpected setup response: %s", rec.Body.String())
 	}
-	cookie := findCookie(rec, "osdir_session")
+	cookie := findCookie(rec, "ffos_session")
 	if cookie == nil || !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode {
 		t.Fatalf("bad session cookie: %+v", cookie)
 	}
@@ -208,7 +208,7 @@ func TestLoginMeLogout(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &loginResp); err != nil {
 		t.Fatal(err)
 	}
-	cookie := findCookie(rec, "osdir_session")
+	cookie := findCookie(rec, "ffos_session")
 	if cookie == nil {
 		t.Fatal("login response missing cookie")
 	}
@@ -312,7 +312,7 @@ func TestSessionTimeouts(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("relogin status = %d", rec.Code)
 	}
-	cookie = findCookie(rec, "osdir_session")
+	cookie = findCookie(rec, "ffos_session")
 	for i := 0; i < 71; i++ {
 		env.now = env.now.Add(10 * time.Minute)
 		rec = env.request(http.MethodGet, "/api/v1/auth/me", nil, cookie, "")
@@ -330,8 +330,8 @@ func TestSessionTimeouts(t *testing.T) {
 // TestSecureCookieWithTLS 验证配置 TLS 后 Cookie 带 Secure。
 func TestSecureCookieWithTLS(t *testing.T) {
 	env := newEnv(t, func(cfg *config.Config) {
-		cfg.TLSCert = "/etc/osdir/cert.pem"
-		cfg.TLSKey = "/etc/osdir/key.pem"
+		cfg.TLSCert = "/etc/ffos/cert.pem"
+		cfg.TLSKey = "/etc/ffos/key.pem"
 	})
 	cookie, _ := env.setupAdmin()
 	if !cookie.Secure {

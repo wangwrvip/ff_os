@@ -7,7 +7,7 @@ import (
 	"strings"
 	"syscall"
 
-	"osdir/internal/platform"
+	"ffos/internal/platform"
 )
 
 // lsblkOutput 是 lsblk --json 的顶层结构。

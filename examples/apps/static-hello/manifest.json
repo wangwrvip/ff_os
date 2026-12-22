@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "description": "纯静态 UI 示例应用，演示 Host Bridge 上下文与通知。",
   "icon": "icon.svg",
-  "publisher": "osdir-examples",
+  "publisher": "ffos-examples",
   "trust": "trusted",
   "entry": { "type": "iframe", "path": "/" }
 }

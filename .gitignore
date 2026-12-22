@@ -4,7 +4,7 @@ docs/开发文档/记忆/草稿本.md
 
 # 项目构建产物与本地运行数据（临时产物统一放 build/）
 /build/
-/osdir
+/ffos
 /examples/apps/service-demo/bin/
 /web/node_modules/
 # 执行计划工作区（临时 ledger/日志，不入库）

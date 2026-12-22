@@ -20,7 +20,7 @@ func TestVersionCommand(t *testing.T) {
 	if code := run([]string{"version"}, &out, &errOut); code != 0 {
 		t.Fatalf("exit=%d stderr=%s", code, errOut.String())
 	}
-	if strings.TrimSpace(out.String()) != "osdir-app 1.2.3" {
+	if strings.TrimSpace(out.String()) != "ffos-app 1.2.3" {
 		t.Fatalf("stdout=%q", out.String())
 	}
 }

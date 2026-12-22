@@ -38,7 +38,7 @@ func TestParseValidManifests(t *testing.T) {
 	  "icon": "icon.svg",
 	  "entry": {"type": "iframe"},
 	  "service": {
-	    "command": ["bin/app", "--socket", "${OSDIR_APP_SOCKET}"],
+	    "command": ["bin/app", "--socket", "${FFOS_APP_SOCKET}"],
 	    "upstream": {"kind": "unix"}
 	  }
 	}`
@@ -82,7 +82,7 @@ func TestValidateManifestRejectsInvalid(t *testing.T) {
 	baseService := func() Manifest {
 		m := base()
 		m.Service = &Service{
-			Command:  []string{"bin/app", "--socket", "${OSDIR_APP_SOCKET}"},
+			Command:  []string{"bin/app", "--socket", "${FFOS_APP_SOCKET}"},
 			Upstream: Upstream{Kind: "unix"},
 		}
 		return m

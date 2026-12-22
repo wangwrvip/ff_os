@@ -3,6 +3,7 @@
  * 开始菜单：列出当前角色可见的应用（内置 + 已安装），点击打开窗口。
  */
 import type { AppDef } from '../apps/registry'
+import AppIcon from '../components/AppIcon.vue'
 
 defineProps<{
   /** 当前角色可见的应用列表（由 DesktopShell 通过 getApps 计算）。 */
@@ -26,7 +27,7 @@ const emit = defineEmits<{
         :data-testid="`start-app-${app.id}`"
         @click="emit('open', app)"
       >
-        <span class="start-app-icon" aria-hidden="true">{{ app.icon }}</span>
+        <AppIcon class="start-app-icon" :icon="app.icon" :icon-url="app.iconUrl" />
         <span class="start-app-title">{{ app.title }}</span>
       </button>
     </div>

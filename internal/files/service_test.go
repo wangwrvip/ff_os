@@ -10,13 +10,14 @@ import (
 	"testing"
 	"time"
 
-	"osdir/internal/store"
+	"ffos/internal/store"
 )
 
-// newTestService 创建临时 SQLite 数据库与文件服务。
+// newTestService 创建临时 SQLite 数据库与按临时 data_root 配置的文件服务。
 func newTestService(t *testing.T) (*Service, *sql.DB) {
 	t.Helper()
-	db, err := store.Open(filepath.Join(t.TempDir(), "files.db"))
+	dir := t.TempDir()
+	db, err := store.Open(filepath.Join(dir, "files.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -24,7 +25,17 @@ func newTestService(t *testing.T) (*Service, *sql.DB) {
 	if err := store.Migrate(context.Background(), db); err != nil {
 		t.Fatalf("store.Migrate: %v", err)
 	}
-	return NewService(db), db
+	return NewService(db, filepath.Join(dir, "data-root")), db
+}
+
+// mustFixedRoot 初始化并返回固定文件空间根（<data_root>/files）。
+func mustFixedRoot(t *testing.T, svc *Service) Root {
+	t.Helper()
+	root, err := svc.EnsureRoot(context.Background())
+	if err != nil {
+		t.Fatalf("EnsureRoot: %v", err)
+	}
+	return root
 }
 
 // insertTestUser 直接插入测试用户并返回自增 id。
@@ -62,18 +73,19 @@ func (r *failingReader) Read(p []byte) (int, error) {
 	return 0, errors.New("simulated read failure")
 }
 
-// TestResolveRootAndEscapes 覆盖 Resolve 的核心路径安全与授权路径。
+// TestResolveRootAndEscapes 覆盖 Resolve 的核心路径安全与授权路径（固定根 <data_root>/files）。
 func TestResolveRootAndEscapes(t *testing.T) {
 	svc, db := newTestService(t)
 	ctx := context.Background()
 	adminID := insertTestUser(t, db, "admin", "admin")
 	aliceID := insertTestUser(t, db, "alice", "user")
 
-	parent := t.TempDir()
-	rootDir := filepath.Join(parent, "root-a")
-	sibling := filepath.Join(parent, "root-ab")
-	mustWrite(t, filepath.Join(sibling, "secret.txt"), "secret")
+	root := mustFixedRoot(t, svc)
+	rootDir := root.Path
 	mustWrite(t, filepath.Join(rootDir, "sub", "file.txt"), "ok")
+	// 前缀相似兄弟目录（不可被路径前缀校验误判为根内）。
+	sibling := rootDir + "-evil"
+	mustWrite(t, filepath.Join(sibling, "secret.txt"), "secret")
 	outside := t.TempDir()
 	mustWrite(t, filepath.Join(outside, "outside.txt"), "outside")
 	if err := os.Symlink(outside, filepath.Join(rootDir, "escape")); err != nil {
@@ -84,17 +96,6 @@ func TestResolveRootAndEscapes(t *testing.T) {
 	}
 	if err := os.Symlink(filepath.Join(rootDir, "sub"), filepath.Join(rootDir, "inside-link")); err != nil {
 		t.Fatal(err)
-	}
-
-	root, err := svc.CreateRoot(ctx, "root-a", rootDir)
-	if err != nil {
-		t.Fatalf("CreateRoot: %v", err)
-	}
-	root2Dir := filepath.Join(parent, "root2")
-	mustWrite(t, filepath.Join(root2Dir, ".keep"), "")
-	root2, err := svc.CreateRoot(ctx, "root2", root2Dir)
-	if err != nil {
-		t.Fatalf("CreateRoot root2: %v", err)
 	}
 	resolvedRoot, _ := filepath.EvalSymlinks(rootDir)
 
@@ -109,12 +110,19 @@ func TestResolveRootAndEscapes(t *testing.T) {
 		}
 	}
 
-	// 给 alice root-a 只读授权。
+	// 普通用户默认无文件权限。
+	if _, _, err := svc.Resolve(ctx, aliceID, "user", root.ID, "", false); !errors.Is(err, ErrForbidden) {
+		t.Errorf("unaligned user Resolve err = %v, want ErrForbidden", err)
+	}
+	if roots, err := svc.RootsForUser(ctx, aliceID, "user"); err != nil || len(roots) != 0 {
+		t.Errorf("unaligned user roots = %+v err=%v, want empty", roots, err)
+	}
+	// 给 alice 固定根只读授权。
 	if err := svc.SetUserRoots(ctx, aliceID, []RootGrant{{RootID: root.ID, Access: "ro"}}); err != nil {
 		t.Fatalf("SetUserRoots: %v", err)
 	}
 	// 路径穿越。
-	for _, rel := range []string{"../../etc/passwd", "../root-ab/secret.txt", "/etc/passwd"} {
+	for _, rel := range []string{"../../etc/passwd", "../root-ab/secret.txt", "/etc/passwd", "../data/ffos.db"} {
 		_, _, err := svc.Resolve(ctx, aliceID, "user", root.ID, rel, false)
 		if !errors.Is(err, ErrPathEscape) {
 			t.Errorf("Resolve(%q) err = %v, want ErrPathEscape", rel, err)
@@ -142,13 +150,9 @@ func TestResolveRootAndEscapes(t *testing.T) {
 	if err := svc.Mkdir(ctx, aliceID, "user", root.ID, "newdir"); !errors.Is(err, ErrForbidden) {
 		t.Errorf("ro Mkdir err = %v, want ErrForbidden", err)
 	}
-	// 未分配根被拒绝。
-	if _, _, err := svc.Resolve(ctx, aliceID, "user", root2.ID, "", false); !errors.Is(err, ErrForbidden) {
-		t.Errorf("unassigned Resolve err = %v, want ErrForbidden", err)
-	}
-	// admin 对未授权根仍有 rw。
-	if err := svc.Mkdir(ctx, adminID, "admin", root2.ID, "admin-dir"); err != nil {
-		t.Errorf("admin Mkdir root2: %v", err)
+	// admin 始终可写。
+	if err := svc.Mkdir(ctx, adminID, "admin", root.ID, "admin-dir"); err != nil {
+		t.Errorf("admin Mkdir: %v", err)
 	}
 	// 不存在路径的父级解析：返回根内拼接路径。
 	abs, _, err = svc.Resolve(ctx, aliceID, "user", root.ID, "newdir/nested.txt", false)
@@ -158,44 +162,111 @@ func TestResolveRootAndEscapes(t *testing.T) {
 	if abs != filepath.Join(resolvedRoot, "newdir", "nested.txt") {
 		t.Errorf("missing nested resolved = %q", abs)
 	}
-	// 不存在的根返回 ErrNotFound。
+	// 不存在/非固定根 id 返回 ErrNotFound（不允许访问其他根）。
 	if _, _, err := svc.Resolve(ctx, adminID, "admin", 9999, "", false); !errors.Is(err, ErrNotFound) {
 		t.Errorf("missing root err = %v, want ErrNotFound", err)
 	}
-	// RootsForUser：admin 全部 rw；alice 仅 root-a ro。
+	// RootsForUser：admin 唯一固定根 rw；alice 唯一固定根 ro。
 	adminRoots, err := svc.RootsForUser(ctx, adminID, "admin")
-	if err != nil || len(adminRoots) != 2 {
+	if err != nil || len(adminRoots) != 1 || adminRoots[0].ID != root.ID || adminRoots[0].Path != root.Path || adminRoots[0].Access != "rw" {
 		t.Fatalf("admin roots = %+v err=%v", adminRoots, err)
-	}
-	for _, r := range adminRoots {
-		if r.Access != "rw" {
-			t.Errorf("admin root access = %q", r.Access)
-		}
 	}
 	aliceRoots, err := svc.RootsForUser(ctx, aliceID, "user")
 	if err != nil || len(aliceRoots) != 1 || aliceRoots[0].ID != root.ID || aliceRoots[0].Access != "ro" {
 		t.Fatalf("alice roots = %+v err=%v", aliceRoots, err)
 	}
-	// 根路径非法 / 重复校验。
-	if _, err := svc.CreateRoot(ctx, "bad", "relative/path"); !errors.Is(err, ErrInvalid) {
-		t.Errorf("relative root err = %v", err)
-	}
-	if _, err := svc.CreateRoot(ctx, "dup", rootDir); !errors.Is(err, ErrAlreadyExists) {
-		t.Errorf("duplicate root err = %v", err)
-	}
-	// SetUserRoots 校验。
-	if err := svc.SetUserRoots(ctx, aliceID, []RootGrant{{RootID: root2.ID, Access: "bad"}}); !errors.Is(err, ErrInvalid) {
+	// SetUserRoots 校验：非法 access、未知根 id、重复项被拒；空列表撤销授权。
+	if err := svc.SetUserRoots(ctx, aliceID, []RootGrant{{RootID: root.ID, Access: "bad"}}); !errors.Is(err, ErrInvalid) {
 		t.Errorf("bad access err = %v", err)
 	}
-	if err := svc.SetUserRoots(ctx, aliceID, []RootGrant{{RootID: 9999, Access: "rw"}}); err == nil {
-		t.Error("unknown root grant should fail")
+	if err := svc.SetUserRoots(ctx, aliceID, []RootGrant{{RootID: 9999, Access: "rw"}}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("unknown root grant err = %v", err)
 	}
-	// 删除根级联用户授权。
-	if err := svc.DeleteRoot(ctx, root2.ID); err != nil {
-		t.Fatalf("DeleteRoot: %v", err)
+	if err := svc.SetUserRoots(ctx, aliceID, []RootGrant{{RootID: root.ID, Access: "rw"}, {RootID: root.ID, Access: "ro"}}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("duplicate root grant err = %v", err)
 	}
-	if _, err := svc.GetRoot(ctx, root2.ID); !errors.Is(err, ErrNotFound) {
-		t.Errorf("GetRoot deleted err = %v", err)
+	if err := svc.SetUserRoots(ctx, aliceID, []RootGrant{}); err != nil {
+		t.Fatalf("revoke grant: %v", err)
+	}
+	if roots, err := svc.RootsForUser(ctx, aliceID, "user"); err != nil || len(roots) != 0 {
+		t.Errorf("after revoke roots = %+v err=%v", roots, err)
+	}
+	if grants, err := svc.UserRoots(ctx, aliceID); err != nil || len(grants) != 0 {
+		t.Errorf("UserRoots after revoke = %+v err=%v", grants, err)
+	}
+}
+
+// TestEnsureRootInitializationAndLegacyCleanup 验证固定根自动创建、幂等以及历史任意根清理。
+func TestEnsureRootInitializationAndLegacyCleanup(t *testing.T) {
+	dir := t.TempDir()
+	db, err := store.Open(filepath.Join(dir, "files.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := store.Migrate(context.Background(), db); err != nil {
+		t.Fatalf("store.Migrate: %v", err)
+	}
+	ctx := context.Background()
+	aliceID := insertTestUser(t, db, "alice", "user")
+	dataRoot := filepath.Join(dir, "data_root")
+	fixedDir := filepath.Join(dataRoot, "files")
+	legacyDir := t.TempDir()
+	// 预置历史任意根（包含一个恰好指向固定目录但名称不规范的旧记录），以及用户授权。
+	res, err := db.Exec(`INSERT INTO file_roots (name, path, created_at) VALUES ('legacy', ?, 1)`, legacyDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyID, _ := res.LastInsertId()
+	res, err = db.Exec(`INSERT INTO file_roots (name, path, created_at) VALUES ('old-fixed', ?, 1)`, fixedDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldFixedID, _ := res.LastInsertId()
+	if _, err := db.Exec(`INSERT INTO user_file_roots (user_id, root_id, access) VALUES (?, ?, 'rw'), (?, ?, 'ro')`,
+		aliceID, legacyID, aliceID, oldFixedID); err != nil {
+		t.Fatal(err)
+	}
+
+	svc := NewService(db, dataRoot)
+	root, err := svc.EnsureRoot(ctx)
+	if err != nil {
+		t.Fatalf("EnsureRoot: %v", err)
+	}
+	if root.ID != oldFixedID || root.Name != FixedRootName || root.Path != fixedDir || root.Access != "rw" {
+		t.Fatalf("fixed root = %+v", root)
+	}
+	info, err := os.Stat(fixedDir)
+	if err != nil || !info.IsDir() || info.Mode().Perm() != 0o755 {
+		t.Fatalf("fixed dir stat = %+v err=%v", info, err)
+	}
+	// 数据库中只剩固定根，历史任意根及授权被清理；固定目录原有授权保留。
+	var rootCount int
+	if err := db.QueryRow(`SELECT count(*) FROM file_roots`).Scan(&rootCount); err != nil || rootCount != 1 {
+		t.Fatalf("file_roots count = %d err=%v, want 1", rootCount, err)
+	}
+	var legacyGrant, fixedGrant int
+	_ = db.QueryRow(`SELECT count(*) FROM user_file_roots WHERE root_id = ?`, legacyID).Scan(&legacyGrant)
+	_ = db.QueryRow(`SELECT count(*) FROM user_file_roots WHERE root_id = ? AND user_id = ? AND access = 'ro'`, oldFixedID, aliceID).Scan(&fixedGrant)
+	if legacyGrant != 0 || fixedGrant != 1 {
+		t.Fatalf("grants legacy=%d fixed=%d, want 0/1", legacyGrant, fixedGrant)
+	}
+	// 再次调用幂等，id 不变。
+	again, err := svc.EnsureRoot(ctx)
+	if err != nil || again.ID != root.ID || again.Path != fixedDir {
+		t.Fatalf("EnsureRoot again = %+v err=%v", again, err)
+	}
+}
+
+// TestEnsureRootRejectsRelativeDataRoot 验证 data_root 必须是绝对路径，避免相对路径落到进程工作目录。
+func TestEnsureRootRejectsRelativeDataRoot(t *testing.T) {
+	svc, _ := newTestService(t)
+	svc = NewService(svc.db, "relative/root")
+	if _, err := svc.EnsureRoot(context.Background()); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("EnsureRoot relative data_root err = %v, want ErrInvalid", err)
+	}
+	if _, err := NewService(svc.db, "").EnsureRoot(context.Background()); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("EnsureRoot empty data_root err = %v, want ErrInvalid", err)
 	}
 }
 
@@ -204,11 +275,8 @@ func TestFileCRUDAndPaging(t *testing.T) {
 	svc, db := newTestService(t)
 	ctx := context.Background()
 	adminID := insertTestUser(t, db, "admin", "admin")
-	rootDir := t.TempDir()
-	root, err := svc.CreateRoot(ctx, "root", rootDir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	root := mustFixedRoot(t, svc)
+	rootDir := root.Path
 	// 初始目录为空，List 返回空切片。
 	res, err := svc.List(ctx, adminID, "admin", root.ID, "", 0, 0)
 	if err != nil {
@@ -398,11 +466,8 @@ func TestSearchAndTruncation(t *testing.T) {
 	svc, db := newTestService(t)
 	ctx := context.Background()
 	adminID := insertTestUser(t, db, "admin", "admin")
-	rootDir := t.TempDir()
-	root, err := svc.CreateRoot(ctx, "root", rootDir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	root := mustFixedRoot(t, svc)
+	rootDir := root.Path
 	mustWrite(t, filepath.Join(rootDir, "alpha", "note-alpha.txt"), "1")
 	mustWrite(t, filepath.Join(rootDir, "beta", "alpha-inner.txt"), "2")
 	mustWrite(t, filepath.Join(rootDir, "gamma.txt"), "3")
@@ -452,7 +517,8 @@ func TestSymlinkOperationsActOnLink(t *testing.T) {
 	svc, db := newTestService(t)
 	ctx := context.Background()
 	adminID := insertTestUser(t, db, "admin", "admin")
-	rootDir := t.TempDir()
+	root := mustFixedRoot(t, svc)
+	rootDir := root.Path
 	mustWrite(t, filepath.Join(rootDir, "target", "keep.txt"), "keep")
 	if err := os.Symlink("target", filepath.Join(rootDir, "link")); err != nil {
 		t.Fatal(err)
@@ -460,10 +526,6 @@ func TestSymlinkOperationsActOnLink(t *testing.T) {
 	outside := t.TempDir()
 	mustWrite(t, filepath.Join(outside, "secret.txt"), "secret")
 	if err := os.Symlink(outside, filepath.Join(rootDir, "outlink")); err != nil {
-		t.Fatal(err)
-	}
-	root, err := svc.CreateRoot(ctx, "r", rootDir)
-	if err != nil {
 		t.Fatal(err)
 	}
 	item, err := svc.Stat(ctx, adminID, "admin", root.ID, "link")

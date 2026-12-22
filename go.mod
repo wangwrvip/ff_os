@@ -1,4 +1,4 @@
-module osdir
+module ffos
 
 go 1.22
 

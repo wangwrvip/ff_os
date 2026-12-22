@@ -151,9 +151,9 @@ git 提交：必须用户允许或主动退出，禁止自动提交；内容多�
 
 - 前端依赖安装：`make web-install`；前端构建：`make web-build`；前端测试：`make web-test`
 - 后端测试：`make test`；静态检查：`make vet`、`gofmt -l internal cmd`
-- 本机构建：`make build`（产物 `build/osdir`）；交叉编译：`make build-linux-amd64`、`make build-linux-arm64`
+- 本机构建：`make build`（产物 `build/ffos`）；交叉编译：`make build-linux-amd64`、`make build-linux-arm64`
 - 示例服务：`make examples`；集成冒烟：`make test-integration`；资源测量：`make measure`
-- 入口：后端 `cmd/osdir`，前端 `web/src`；临时产物统一放 `build/`（已加入 `.gitignore`）。
+- 入口：后端 `cmd/ffos`，前端 `web/src`；临时产物统一放 `build/`（已加入 `.gitignore`）。
 
 ## git 提交格式
 

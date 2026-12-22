@@ -11,6 +11,7 @@ import { getIframeAppDef, useAppsStore } from '../stores/apps'
 import WindowFrame from '../wm/WindowFrame.vue'
 import AppSurface from '../wm/AppSurface.vue'
 import Taskbar from './Taskbar.vue'
+import AppIcon from '../components/AppIcon.vue'
 import StartMenu from './StartMenu.vue'
 import NotificationCenter from './NotificationCenter.vue'
 
@@ -77,7 +78,7 @@ onMounted(() => {
         :data-testid="`app-icon-${app.id}`"
         @click="openApp(app)"
       >
-        <span class="desktop-icon-glyph" aria-hidden="true">{{ app.icon }}</span>
+        <AppIcon class="desktop-icon-glyph" :icon="app.icon" :icon-url="app.iconUrl" />
         <span class="desktop-icon-title">{{ app.title }}</span>
       </button>
     </section>

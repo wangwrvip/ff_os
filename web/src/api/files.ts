@@ -1,5 +1,6 @@
 /**
- * 文件管理 API 封装：与后端 /api/v1/files/* 与 /api/v1/file-roots 接口对应。
+ * 文件管理 API 封装：与后端 /api/v1/files/*、/api/v1/file-roots 与用户授权接口对应。
+ * 文件根固定为配置文件 data_root 下的 files 目录，不提供任意路径根的增改删接口。
  */
 import { api, ApiError, getCsrfToken } from './client'
 
@@ -142,28 +143,10 @@ export function downloadUrl(rootId: number, path: string): string {
   return withQuery('/api/v1/files/download', { rootId, path })
 }
 
-/** 列出全部文件根（管理员）。 */
+/** 列出固定文件根（管理员只读查询）。 */
 export async function getFileRoots(): Promise<FileRoot[]> {
   const resp = await api<{ roots: FileRoot[] }>('GET', '/api/v1/file-roots')
   return resp.roots ?? []
-}
-
-/** 新增文件根（管理员）。 */
-export async function createFileRoot(name: string, path: string): Promise<FileRoot> {
-  return api<FileRoot>('POST', '/api/v1/file-roots', { name, path })
-}
-
-/** 修改文件根名称或路径（管理员）。 */
-export async function updateFileRoot(
-  id: number,
-  body: { name?: string; path?: string },
-): Promise<FileRoot> {
-  return api<FileRoot>('PATCH', `/api/v1/file-roots/${id}`, body)
-}
-
-/** 删除文件根（管理员）。 */
-export async function deleteFileRoot(id: number): Promise<void> {
-  await api<void>('DELETE', `/api/v1/file-roots/${id}`)
 }
 
 /** 查询用户当前的文件根授权（管理员）。 */

@@ -1,4 +1,4 @@
-# osdir 启动级配置；业务配置保存在 SQLite（<data_root>/data/osdir.db）。
+# ffos 启动级配置；业务配置保存在 SQLite（<data_root>/data/ffos.db）。
 # 监听地址（host:port）。
 listen_addr = "0.0.0.0:8080"
 # 持久化数据根目录：SQLite、setup-token、应用数据（<data_root>/data/apps/<id>/）
@@ -12,5 +12,5 @@ run_dir = "/run/ff_os"
 # 日志级别：debug / info / warn / error。
 log_level = "info"
 # 启用 TLS 时同时设置证书与私钥路径（必须成对出现）。
-# tls_cert = "/etc/osdir/cert.pem"
-# tls_key = "/etc/osdir/key.pem"
+# tls_cert = "/etc/ffos/cert.pem"
+# tls_key = "/etc/ffos/key.pem"

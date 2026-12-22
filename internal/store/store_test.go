@@ -8,7 +8,7 @@ import (
 
 // TestMigrateCreatesSchema 验证迁移创建全部业务表与索引。
 func TestMigrateCreatesSchema(t *testing.T) {
-	db, err := Open(filepath.Join(t.TempDir(), "osdir.db"))
+	db, err := Open(filepath.Join(t.TempDir(), "ffos.db"))
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -41,7 +41,7 @@ func TestMigrateCreatesSchema(t *testing.T) {
 
 // TestMigrateIdempotent 验证迁移可重复执行。
 func TestMigrateIdempotent(t *testing.T) {
-	db, err := Open(filepath.Join(t.TempDir(), "osdir.db"))
+	db, err := Open(filepath.Join(t.TempDir(), "ffos.db"))
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -57,7 +57,7 @@ func TestMigrateIdempotent(t *testing.T) {
 
 // TestUsersUnique 验证 users.username 唯一约束生效。
 func TestUsersUnique(t *testing.T) {
-	db, err := Open(filepath.Join(t.TempDir(), "osdir.db"))
+	db, err := Open(filepath.Join(t.TempDir(), "ffos.db"))
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}

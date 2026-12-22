@@ -1,4 +1,4 @@
-// osdir 命令行入口：子命令 version / serve / init-admin。
+// ffos 命令行入口：子命令 version / serve / init-admin。
 package main
 
 import (
@@ -20,13 +20,14 @@ import (
 	"syscall"
 	"time"
 
-	"osdir/internal/apps"
-	"osdir/internal/audit"
-	"osdir/internal/auth"
-	"osdir/internal/config"
-	"osdir/internal/httpapi"
-	"osdir/internal/metrics"
-	"osdir/internal/store"
+	"ffos/internal/apps"
+	"ffos/internal/audit"
+	"ffos/internal/auth"
+	"ffos/internal/config"
+	"ffos/internal/files"
+	"ffos/internal/httpapi"
+	"ffos/internal/metrics"
+	"ffos/internal/store"
 )
 
 // version 由构建时的 -ldflags "-X main.version=..." 覆盖。
@@ -44,17 +45,17 @@ func main() {
 // 参数 args 为不含程序名后的参数；stdout/stderr 为输出目标。
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: osdir <version|serve|init-admin> [flags]")
+		fmt.Fprintln(stderr, "usage: ffos <version|serve|init-admin> [flags]")
 		return 2
 	}
 	switch args[0] {
 	case "version":
-		fmt.Fprintf(stdout, "osdir %s\n", version)
+		fmt.Fprintf(stdout, "ffos %s\n", version)
 		return 0
 	case "serve":
 		fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 		fs.SetOutput(stderr)
-		configPath := fs.String("config", "/etc/osdir/config.toml", "path to config file")
+		configPath := fs.String("config", "/etc/ffos/config.toml", "path to config file")
 		if err := fs.Parse(args[1:]); err != nil {
 			return 2
 		}
@@ -78,7 +79,7 @@ func runServe(cfg config.Config, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "serve: mkdir data dir: %v\n", err)
 		return 1
 	}
-	db, err := store.Open(filepath.Join(cfg.DataDir, "osdir.db"))
+	db, err := store.Open(filepath.Join(cfg.DataDir, "ffos.db"))
 	if err != nil {
 		fmt.Fprintf(stderr, "serve: open database: %v\n", err)
 		return 1
@@ -119,16 +120,24 @@ func runServe(cfg config.Config, stderr io.Writer) int {
 	// 应用管理器默认使用配置派生的路径（<data_root>/apps、<run_dir>、/etc/systemd/system）；
 	// 允许通过环境变量覆盖以便集成测试/本地开发在非 root 环境隔离运行（不影响生产默认值）。
 	managerOpts := apps.ManagerOptions{DB: db, DataDir: cfg.DataDir, AppsDir: cfg.AppsDir, RunDir: cfg.RunDir}
-	if v := os.Getenv("OSDIR_APPS_DIR"); v != "" {
+	if v := os.Getenv("FFOS_APPS_DIR"); v != "" {
 		managerOpts.AppsDir = v
 	}
-	if v := os.Getenv("OSDIR_RUN_DIR"); v != "" {
+	if v := os.Getenv("FFOS_RUN_DIR"); v != "" {
 		managerOpts.RunDir = v
 	}
-	if v := os.Getenv("OSDIR_UNIT_DIR"); v != "" {
+	if v := os.Getenv("FFOS_UNIT_DIR"); v != "" {
 		managerOpts.UnitDir = v
 	}
+	// 文件管理固定根为 <data_root>/files：启动时初始化目录与唯一根记录，
+	// 清理历史任意路径根配置，避免带病启动。
+	fileSvc := files.NewService(db, cfg.DataRoot)
+	if _, err := fileSvc.EnsureRoot(ctx); err != nil {
+		fmt.Fprintf(stderr, "serve: ensure files root: %v\n", err)
+		return 1
+	}
 	server := httpapi.NewServer(db, cfg,
+		httpapi.WithFiles(fileSvc),
 		httpapi.WithMetrics(collector, history, hub),
 		httpapi.WithApps(apps.NewManager(managerOpts)))
 	httpServer := &http.Server{
@@ -252,7 +261,7 @@ func runAuditPrune(ctx context.Context, db *sql.DB) {
 func runInitAdmin(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("init-admin", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	configPath := fs.String("config", "/etc/osdir/config.toml", "path to config file")
+	configPath := fs.String("config", "/etc/ffos/config.toml", "path to config file")
 	username := fs.String("username", "admin", "admin username")
 	password := fs.String("password", "", "admin password (or read one line from stdin)")
 	if err := fs.Parse(args); err != nil {
@@ -285,7 +294,7 @@ func runInitAdmin(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "init-admin: mkdir data dir: %v\n", err)
 		return 1
 	}
-	db, err := store.Open(filepath.Join(cfg.DataDir, "osdir.db"))
+	db, err := store.Open(filepath.Join(cfg.DataDir, "ffos.db"))
 	if err != nil {
 		fmt.Fprintf(stderr, "init-admin: open database: %v\n", err)
 		return 1

@@ -1,8 +1,8 @@
-# osdir Web 管理桌面设计（第一版）
+# ffos Web 管理桌面设计（第一版）
 
 - 日期：2026-12-21
 - 状态：已批准（2026-12-21）
-- 适用范围：osdir 第一版（MVP）
+- 适用范围：ffos 第一版（MVP）
 
 ## 1. 背景与目标
 
@@ -109,7 +109,7 @@
 └───────────────────────────────┬────────────────────────────────────────────┘
                                 │ HTTP REST + WebSocket（同源）
 ┌───────────────────────────────▼────────────────────────────────────────────┐
-│ 后端 osdir（单个 Go 二进制，systemd: osdir.service，root 运行）              │
+│ 后端 ffos（单个 Go 二进制，systemd: ffos.service，root 运行）              │
 │  ├─ HTTP 路由 / 中间件（会话、CSRF、RBAC、审计）                              │
 │  ├─ 业务模块：auth/users / files / device / metrics / apps / settings       │
 │  ├─ 统一网关：/apps/<id>/* → 应用 Unix socket 或 127.0.0.1 端口               │
@@ -120,33 +120,33 @@
                                 │ systemd / 命令行（无 shell 拼接）/ 文件系统 / /proc / /sys
 ┌───────────────────────────────▼────────────────────────────────────────────┐
 │ Ubuntu 系统：systemd、NetworkManager 或 netplan、文件系统、硬件、应用服务      │
-│ 应用服务：osdir-app-<id>.service（每个应用一个专用非特权用户）                  │
+│ 应用服务：ffos-app-<id>.service（每个应用一个专用非特权用户）                  │
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### 5.1 部署布局与进程模型
 
-- 可执行文件：`/usr/bin/osdir`（单二进制，子命令：`osdir serve`、`osdir init-admin`、`osdir version`）。
-- systemd 单元：`osdir.service`，`ExecStart=/usr/bin/osdir serve`；开机自启；失败自动重启。
+- 可执行文件：`/usr/bin/ffos`（单二进制，子命令：`ffos serve`、`ffos init-admin`、`ffos version`）。
+- systemd 单元：`ffos.service`，`ExecStart=/usr/bin/ffos serve`；开机自启；失败自动重启。
 - 配置分两层（设计决定）：
-  - 启动级配置：`/etc/osdir/config.toml`（监听地址/端口、TLS 证书、数据目录、日志级别等），修改后需重启服务；
+  - 启动级配置：`/etc/ffos/config.toml`（监听地址/端口、TLS 证书、数据目录、日志级别等），修改后需重启服务；
   - 业务配置：保存在 SQLite（`settings` 表、`file_roots` 表等），包括文件根、用户与授权、应用、指标采样/保留策略、审计保留等，由设置页/API 管理、立即生效。
   - 两层配置不互相覆盖；没有其他配置来源（环境变量仅用于开发/测试临时覆盖，不作为持久化来源）。
 - 数据目录：`<data_root>/data/`（默认 `/userdata/ff_os/data/`；`data_root` 可在 `config.toml` 配置）
-  - `osdir.db`（SQLite，WAL 模式）
+  - `ffos.db`（SQLite，WAL 模式）
   - `apps/<id>/`（应用数据目录）
 - 应用安装目录：`<data_root>/apps/<id>/`（默认 `/userdata/ff_os/apps/<id>/`；应用包内容，只读语义，由 root 拥有）。
 - 运行时目录：`/run/ff_os/`（应用 socket 等，可通过 `run_dir` 配置），`/run/ff_os/apps/<id>/`。
-- 日志：业务日志写 stderr → journald（`journalctl -u osdir`）；审计日志写 SQLite。
-- **交付与部署（第一版，用户确认）**：手工部署。交付物为 amd64/arm64 二进制、示例 systemd 单元（`osdir.service`）、部署说明（创建目录、初始化管理员、启动服务）。第一版不提供 `.deb`/安装脚本、自动升级与数据库/配置迁移流程；升级由管理员替换二进制并重启，配置/数据保持兼容是发布约定。
-- **权限模型（设计决定）**：第一版 `osdir` 以 root 运行（需要挂载/卸载、网络配置、`systemctl`、读取 `/sys` 与任意授权根目录）。风险缓解：所有系统命令用 `exec.Command` 传 argv、不经过 shell；参数来自校验后的枚举/路径；危险操作仅管理员 + 二次确认 + 审计；默认只监听内网；文件访问受授权根白名单约束。**后续**可拆分非特权主进程 + 特权 helper，本版不做。
-- **首启初始化**：首次启动若库里没有用户，生成一次性初始化码（写入 `<data_root>/data/setup-token`（默认 `/userdata/ff_os/data/setup-token`），root 可读；也可由管理员通过 `osdir init-admin` 命令行创建）；浏览器首次访问进入创建管理员向导。
+- 日志：业务日志写 stderr → journald（`journalctl -u ffos`）；审计日志写 SQLite。
+- **交付与部署（第一版，用户确认）**：手工部署。交付物为 amd64/arm64 二进制、示例 systemd 单元（`ffos.service`）、部署说明（创建目录、初始化管理员、启动服务）。第一版不提供 `.deb`/安装脚本、自动升级与数据库/配置迁移流程；升级由管理员替换二进制并重启，配置/数据保持兼容是发布约定。
+- **权限模型（设计决定）**：第一版 `ffos` 以 root 运行（需要挂载/卸载、网络配置、`systemctl`、读取 `/sys` 与任意授权根目录）。风险缓解：所有系统命令用 `exec.Command` 传 argv、不经过 shell；参数来自校验后的枚举/路径；危险操作仅管理员 + 二次确认 + 审计；默认只监听内网；文件访问受授权根白名单约束。**后续**可拆分非特权主进程 + 特权 helper，本版不做。
+- **首启初始化**：首次启动若库里没有用户，生成一次性初始化码（写入 `<data_root>/data/setup-token`（默认 `/userdata/ff_os/data/setup-token`），root 可读；也可由管理员通过 `ffos init-admin` 命令行创建）；浏览器首次访问进入创建管理员向导。
 
 ### 5.2 后端模块划分
 
 | 包 | 职责 |
 | --- | --- |
-| `cmd/osdir` | 子命令入口、参数解析、配置加载 |
+| `cmd/ffos` | 子命令入口、参数解析、配置加载 |
 | `internal/httpapi` | 路由、中间件（认证、CSRF、RBAC、审计、限流）、统一错误格式、静态资源与 SPA 回退 |
 | `internal/auth` | 登录/注销、密码哈希（Argon2id）、会话存储与校验、登录限速 |
 | `internal/users` | 用户与角色管理、文件根授权、应用访问授权 |
@@ -196,7 +196,7 @@
 | 应用访问 | 全部 | 仅被授权的应用 |
 | 系统设置 | ✓ | ✗ |
 
-- 密码哈希 Argon2id（随机盐 + 合理参数）；登录成功签发随机 256 bit 会话令牌，Cookie 名 `osdir_session`，`HttpOnly`、`SameSite=Strict`、HTTPS 时 `Secure`；服务端存令牌哈希与过期时间。
+- 密码哈希 Argon2id（随机盐 + 合理参数）；登录成功签发随机 256 bit 会话令牌，Cookie 名 `ffos_session`，`HttpOnly`、`SameSite=Strict`、HTTPS 时 `Secure`；服务端存令牌哈希与过期时间。
 - 会话超时：默认空闲 30 分钟、绝对 12 小时（可配置）；管理员可查看并踢掉会话。
 - 登录限速：同一用户名/IP 连续失败 5 次锁定 5 分钟（可配置）。
 - CSRF：所有非 GET 接口要求自定义请求头 `X-CSRF-Token`（值来自 `/api/v1/auth/me`）并校验 `Origin`/`Referer`。
@@ -204,7 +204,7 @@
 
 ### 6.2 文件管理
 
-- **授权根**（root）：管理员在设置里配置若干绝对路径作为根，并给名称（如「数据盘」`/data`）；每个用户按根分配 `rw` / `ro`。
+- **固定文件空间**（root）：文件管理只允许访问配置文件 `data_root` 下的 `<data_root>/files` 子目录（ffos 启动时自动创建并清理历史任意路径根记录），不提供任意宿主机路径根配置；`file_roots` 仅保留唯一固定根，管理员默认 `rw`，普通用户默认无文件权限，管理员可按用户授予 `rw` / `ro`。`data/`（数据库、setup-token、应用私有数据）、`apps/`（已安装应用）与 `run_dir` 不暴露给文件管理。
 - 请求永远携带 `root_id` + 相对路径，服务端：
   1. 校验 `root_id` 存在于用户授权列表；
   2. 拼接 `root.path + 相对路径` 并 `Clean`；
@@ -231,7 +231,7 @@ platform 适配层定义接口，Ubuntu 实现第一版：
 | 挂载/卸载 | `mount(8)` / `umount(8)`（通过 `exec.Command` 传校验后的设备与目录） | 仅 admin；目标挂载点限制在配置的挂载基目录（默认 `/mnt`、`/media`）；仅 `/dev` 下的块设备；失败返回系统错误摘要 |
 | SMART | 若存在 `smartctl` 则读取健康与温度，否则返回「不支持」 | 可选依赖，不阻塞其他功能 |
 | 网络查看 | `ip -j addr`、`ip -j link`、`ip -j route`，`/etc/resolv.conf` | 网卡、MAC、链路状态、IPv4/IPv6、网关、DNS |
-| 网络配置 | 优先 NetworkManager（`nmcli`/D-Bus）；否则 netplan（写 `/etc/netplan/90-osdir-<iface>.yaml` 后 `netplan apply`） | 第一版支持以太网 IPv4 静态/DHCP 与 DNS；Wi-Fi/VLAN/bond 仅查看；仅 admin |
+| 网络配置 | 优先 NetworkManager（`nmcli`/D-Bus）；否则 netplan（写 `/etc/netplan/90-ffos-<iface>.yaml` 后 `netplan apply`） | 第一版支持以太网 IPv4 静态/DHCP 与 DNS；Wi-Fi/VLAN/bond 仅查看；仅 admin |
 | 传感器 | `/sys/class/thermal/thermal_zone*`、`/sys/class/hwmon/*` | 温度（毫摄氏度转摄氏度）、风扇转速；缺失时返回空列表 |
 | 外设 | `/sys/bus/usb/devices/*`、`/sys/class/tty/*` | USB 设备（VID/PID/产品/厂商）、串口设备 |
 
@@ -266,7 +266,7 @@ platform 适配层定义接口，Ubuntu 实现第一版：
 myapp.opkg（tar.gz）
 ├─ manifest.json
 ├─ icon.png（manifest.icon 指向）
-├─ ui/（可选：纯静态前端；manifest 无 service 时由 osdir 直接托管）
+├─ ui/（可选：纯静态前端；manifest 无 service 时由 ffos 直接托管）
 └─ bin/ 等应用文件（服务程序与静态资源由应用自己提供）
 ```
 
@@ -282,29 +282,29 @@ myapp.opkg（tar.gz）
   "icon": "icon.png",
   "entry": { "type": "iframe", "path": "/" },
   "service": {
-    "command": ["bin/myapp", "--port", "${OSDIR_APP_PORT}"],
+    "command": ["bin/myapp", "--port", "${FFOS_APP_PORT}"],
     "upstream": { "kind": "unix" }
   }
 }
 ```
 
-- `id`：小写反向域名风格，唯一，安装后不可改；`entry.type`：`iframe`（桌面窗口内打开 `/apps/<id><path>`）或 `url`（新标签打开）；`upstream.kind`：`unix`（默认，生成 `/run/ff_os/apps/<id>/app.sock`）或 `tcp`（由 osdir 分配 127.0.0.1 上的空闲端口）。
-- `service` 可选：缺省时表示纯静态应用，osdir 将 `ui/` 作为静态站点挂载在 `/apps/<id>/`（`entry.path` 默认 `/`）；存在 `service` 时按下面的运行环境启动。
+- `id`：小写反向域名风格，唯一，安装后不可改；`entry.type`：`iframe`（桌面窗口内打开 `/apps/<id><path>`）或 `url`（新标签打开）；`upstream.kind`：`unix`（默认，生成 `/run/ff_os/apps/<id>/app.sock`）或 `tcp`（由 ffos 分配 127.0.0.1 上的空闲端口）。
+- `service` 可选：缺省时表示纯静态应用，ffos 将 `ui/` 作为静态站点挂载在 `/apps/<id>/`（`entry.path` 默认 `/`）；存在 `service` 时按下面的运行环境启动。
 - 应用运行环境：
   - 安装目录 `/userdata/ff_os/apps/<id>/`（root 拥有，应用只读可用）；
-  - 数据目录 `/userdata/ff_os/data/apps/<id>/`，创建专用非特权系统用户 `osdir-app-<id>` 拥有该目录；
-  - osdir 生成 systemd 单元 `/etc/systemd/system/osdir-app-<id>.service`（`User=osdir-app-<id>`、`WorkingDirectory=` 安装目录、`Restart=on-failure`），注入环境变量：`OSDIR_APP_ID`、`OSDIR_APP_DATA_DIR`、`OSDIR_APP_CONFIG_DIR`、`OSDIR_APP_PORT`、`OSDIR_APP_SOCKET`；
+  - 数据目录 `/userdata/ff_os/data/apps/<id>/`，创建专用非特权系统用户 `ffos-app-<id>` 拥有该目录；
+  - ffos 生成 systemd 单元 `/etc/systemd/system/ffos-app-<id>.service`（`User=ffos-app-<id>`、`WorkingDirectory=` 安装目录、`Restart=on-failure`），注入环境变量：`FFOS_APP_ID`、`FFOS_APP_DATA_DIR`、`FFOS_APP_CONFIG_DIR`、`FFOS_APP_PORT`、`FFOS_APP_SOCKET`；
   - 应用包不得要求 root 运行（第一版不支持特权应用）。
 - 生命周期：
   - 安装：校验包名/大小/manifest 字段/id 唯一性 → 解压到安装目录（防止路径穿越）→ 创建用户与数据目录 → 写 systemd 单元 → `daemon-reload` → `enable --now` → 写入数据库。
   - 启动 / 停止 / 重启 / 启用或禁用开机自启：通过 `systemctl` 子命令（只会是固定动作）。
   - 卸载：停止、disable、删单元与安装目录，删除用户；数据目录默认保留（卸载请求可指定删除数据）。
   - 状态：`systemctl is-active`/`show` 实时查询并与数据库对账；启动时做一次对账。
-  - 日志：`journalctl -u osdir-app-<id>` 最近 N 行（上限 500 行）。
+  - 日志：`journalctl -u ffos-app-<id>` 最近 N 行（上限 500 行）。
   - 权限：应用默认仅 admin 可见可用；admin 可把应用授权给指定 user。
 - **统一网关**：
   - 路由 `/apps/<id>/*`：先做会话认证与用户应用访问授权检查，再代理到应用上游。
-  - 去掉或重写前缀为 `/`，注入 `X-Forwarded-Prefix: /apps/<id>`、`X-Osdir-User`、`X-Osdir-Role`；**清洗客户端传入的所有 `X-Osdir-*` / `X-Forwarded-*` 头**（防止伪造身份）。
+  - 去掉或重写前缀为 `/`，注入 `X-Forwarded-Prefix: /apps/<id>`、`X-Ffos-User`、`X-Ffos-Role`；**清洗客户端传入的所有 `X-Ffos-*` / `X-Forwarded-*` 头**（防止伪造身份）。
   - 支持 WebSocket 升级与长连接；应用上游只监听 Unix socket 或 `127.0.0.1`，浏览器只能经网关访问。
   - 应用入口（图标、名称、窗口 URL）来自 manifest，注册到桌面与开始菜单。
 
@@ -318,29 +318,29 @@ myapp.opkg（tar.gz）
 
 ### 6.7 应用开发接口（面向后续应用开发者）
 
-目标：后续应用（内部团队或经认证的合作伙伴）按统一规范开发，无需修改 osdir 即可安装到桌面并显示、运行。第一版对外契约为 `schemaVersion: 1`：
+目标：后续应用（内部团队或经认证的合作伙伴）按统一规范开发，无需修改 ffos 即可安装到桌面并显示、运行。第一版对外契约为 `schemaVersion: 1`：
 
 1. **应用包与清单（manifest）**：`.opkg`（tar.gz）+ `manifest.json`（字段见 6.5），提供 JSON Schema 与校验结果（缺字段、版本不支持、id 重复等在安装时拒绝）。建议 manifest 记录 `publisher`（发布者标识）与 `homepage`（可选）。
 2. **运行契约**：
-   - 纯静态应用：无 `service`，前端文件放 `ui/`，由 osdir 在 `/apps/<id>/` 下托管；
-   - 带服务应用：有 `service`，osdir 生成 systemd 单元并注入 `OSDIR_APP_ID`、`OSDIR_APP_PORT`、`OSDIR_APP_SOCKET`、`OSDIR_APP_DATA_DIR`、`OSDIR_APP_CONFIG_DIR`；应用只监听 Unix socket 或 `127.0.0.1`；
+   - 纯静态应用：无 `service`，前端文件放 `ui/`，由 ffos 在 `/apps/<id>/` 下托管；
+   - 带服务应用：有 `service`，ffos 生成 systemd 单元并注入 `FFOS_APP_ID`、`FFOS_APP_PORT`、`FFOS_APP_SOCKET`、`FFOS_APP_DATA_DIR`、`FFOS_APP_CONFIG_DIR`；应用只监听 Unix socket 或 `127.0.0.1`；
    - 统一通过网关暴露：`/apps/<id>/*`；应用必须支持挂在子路径下（资源用相对路径或读取 `X-Forwarded-Prefix`）；
-   - 身份传递：网关完成会话认证与用户应用访问授权校验后，向应用上游注入 `X-Osdir-User-Id`、`X-Osdir-User`、`X-Osdir-Role`、`X-Osdir-App-Id`；清洗客户端传入的 `X-Osdir-*`/`X-Forwarded-*` 头。
+   - 身份传递：网关完成会话认证与用户应用访问授权校验后，向应用上游注入 `X-Ffos-User-Id`、`X-Ffos-User`、`X-Ffos-Role`、`X-Ffos-App-Id`；清洗客户端传入的 `X-Ffos-*`/`X-Forwarded-*` 头。
 3. **桌面宿主集成（Host Bridge）**：
    - 入口注册：manifest 的 `entry` 决定桌面/开始菜单图标与打开方式（`iframe` 在桌面窗口显示，`url` 新标签打开）；窗口标题与图标来自 manifest。
-   - 窗口内消息协议：桌面壳与 iframe 应用通过 `postMessage` 通信，消息体使用 `osdir` 命名空间并携带协议版本；第一版提供：
-     - 壳 → 应用：`osdir:context`（appId、当前用户显示名/角色、主题、语言）；
-     - 应用 → 壳：`osdir:window.setTitle`、`osdir:notify`（桌面通知）、`osdir:resize`（建议窗口尺寸）、`osdir:open`（请求打开 URL/其他应用入口，可选）。
+   - 窗口内消息协议：桌面壳与 iframe 应用通过 `postMessage` 通信，消息体使用 `ffos` 命名空间并携带协议版本；第一版提供：
+     - 壳 → 应用：`ffos:context`（appId、当前用户显示名/角色、主题、语言）；
+     - 应用 → 壳：`ffos:window.setTitle`、`ffos:notify`（桌面通知）、`ffos:resize`（建议窗口尺寸）、`ffos:open`（请求打开 URL/其他应用入口，可选）。
    - 应用页面必须可独立加载，不依赖宿主注入；未知消息忽略。
 4. **开发、调试与发布流程**：
    - 交付物：应用开发指南、manifest JSON Schema、两个示例应用（纯静态 UI 型、带后端服务型）；
-   - 打包：按目录约定生成 `.opkg`（第一版可用脚本/tar，后续提供 `osdir-app` 打包 CLI）；
-   - 调试：管理员先安装应用，通过 `/apps/<id>/` 访问；本地开发可用任意代理模拟 `X-Osdir-*` 请求头（文档说明只用于开发）；
+   - 打包：按目录约定生成 `.opkg`（第一版可用脚本/tar，后续提供 `ffos-app` 打包 CLI）；
+   - 调试：管理员先安装应用，通过 `/apps/<id>/` 访问；本地开发可用任意代理模拟 `X-Ffos-*` 请求头（文档说明只用于开发）；
    - 发布：第一版由管理员在应用中心上传 `.opkg` 安装。
 
 **信任与隔离边界（设计决定）**：
 
-- 桌面窗口中的 iframe 应用与 osdir 同源（`/apps/<id>/`），同源脚本拥有与桌面页相同的 Cookie 与 API 访问能力；`sandbox` 属性挡不住恶意同源脚本读取会话或调用 `/api/v1`。
+- 桌面窗口中的 iframe 应用与 ffos 同源（`/apps/<id>/`），同源脚本拥有与桌面页相同的 Cookie 与 API 访问能力；`sandbox` 属性挡不住恶意同源脚本读取会话或调用 `/api/v1`。
 - 因此第一版应用开发接口**面向受信应用**（我方应用、内部团队或经认证的合作伙伴，由管理员安装即视为信任），manifest 中标记 `trust: "trusted"`（缺省为 `trusted`，未来不可信应用需显式声明并配套隔离）。
 - **不把第一版开放给任意不可信第三方代码**。若未来要做公开应用生态，必须先增加源隔离（独立子域或等价机制 + 短时启动票据/应用级身份），再扩展 manifest 与网关；这属于后续版本设计。
 - 用户已确认：第一版应用开发接口面向**受信应用**（我方应用、内部团队或经认证的合作伙伴，由管理员安装即视为信任），不做公开第三方应用生态。如果未来要做公开生态，必须先增加源隔离（独立子域或等价机制 + 短时启动票据/应用级身份），再扩展 manifest 与网关；这属于后续版本设计。
@@ -357,7 +357,7 @@ myapp.opkg（tar.gz）
 | --- | --- |
 | 认证 | `POST /auth/login`、`POST /auth/logout`、`GET /auth/me` |
 | 用户 | `GET/POST /users`、`PATCH/DELETE /users/{id}`、`POST /users/{id}/password` |
-| 文件根/授权 | `GET/POST /file-roots`、`PATCH/DELETE /file-roots/{id}`、`PUT /users/{id}/file-roots` |
+| 文件空间/授权 | `GET /files/roots`、`GET /file-roots`（只读）、`GET/PUT /users/{id}/file-roots`（固定根 `rw`/`ro`） |
 | 文件 | `GET /files/list?root=&path=`、`GET /files/stat`、`POST /files/mkdir`、`POST /files/rename`、`POST /files/copy`、`POST /files/move`、`POST /files/delete`、`POST /files/upload`、`GET /files/download`、`GET /files/search?root=&path=&q=` |
 | 设备 | `GET /device/info`、`GET /device/storage`、`POST /device/storage/mount`、`POST /device/storage/unmount`、`GET /device/network`、`PATCH /device/network/{iface}`、`GET /device/sensors`、`GET /device/peripherals` |
 | 监控 | `GET /metrics/current`、`GET /metrics/history`、`GET /ws`（WebSocket） |
@@ -374,7 +374,7 @@ myapp.opkg（tar.gz）
 | --- | --- | --- |
 | `users` | id, username UNIQUE, password_hash, role, disabled, created_at, updated_at | 角色 `admin`/`user` |
 | `sessions` | token_hash PK, user_id, created_at, expires_at, last_seen_at, ip, user_agent | 可撤销会话 |
-| `file_roots` | id, name, path UNIQUE, created_at | 授权根 |
+| `file_roots` | id, name, path UNIQUE, created_at | 唯一固定根（`<data_root>/files`，名称「文件空间」） |
 | `user_file_roots` | user_id, root_id, access (`rw`/`ro`) | 用户与根授权 |
 | `apps` | id PK, name, version, manifest_json, installed_at, autostart, created_by | 应用元数据（状态实时查 systemd） |
 | `app_access` | app_id, user_id | 普通用户的应用授权 |
@@ -389,7 +389,7 @@ myapp.opkg（tar.gz）
 - 认证与授权：见 6.1；所有接口默认拒绝，路由显式声明所需角色。
 - 路径安全：只用 `root_id` + 相对路径，`EvalSymlinks` 后做前缀边界校验；拒绝越界、NUL、超长名称。
 - 命令执行：统一 `exec.Command(name, args...)`，不经 shell；参数来自校验后的枚举/路径/数值范围；不拼接用户输入进命令字符串。
-- 网关：只允许白名单路径；清洗入站 `X-Osdir-*`/`X-Forwarded-*`；上游仅本机 socket/localhost；访问前校验用户对应用的授权。
+- 网关：只允许白名单路径；清洗入站 `X-Ffos-*`/`X-Forwarded-*`；上游仅本机 socket/localhost；访问前校验用户对应用的授权。
 - 上传：大小限制、写入临时文件后原子替换、限制并发；解压 `.opkg` 与 tar 包时校验目标路径不逃出目录（防 zip-slip）。
 - 危险操作：挂载/卸载、网络配置、卸载应用删除数据等需要前端二次确认 + 后端审计；默认拒绝未知动作。
 - 传输：默认 HTTP（内网）；可配置 TLS 证书；Cookie 在 HTTPS 下加 `Secure`；登录和敏感操作建议启用 HTTPS。
@@ -425,14 +425,14 @@ myapp.opkg（tar.gz）
   - 设备信息、存储列表、loop 设备挂载/卸载；网络模块使用 fake 适配器或跳过写配置；
   - WebSocket 指标推送与历史查询；
   - 安装示例应用包（Unix socket 与 TCP 两种上游）、启动/停止/重启/卸载、iframe 菜单与 `/apps/<id>/` 代理（HTTP + WebSocket）、非授权用户访问被拒；
-  - 按 6.7 的示例应用（静态型与服务型）安装后在桌面窗口显示，`osdir:context`/`osdir:notify` 等 postMessage 生效，`X-Osdir-*` 身份头正确注入且客户端伪造头被清洗；
+  - 按 6.7 的示例应用（静态型与服务型）安装后在桌面窗口显示，`ffos:context`/`ffos:notify` 等 postMessage 生效，`X-Ffos-*` 身份头正确注入且客户端伪造头被清洗；
   - 打包产物真实重启（systemd 单元可拉起）。
 - 验收命令：`make test`、`make build`（交叉编译 amd64/arm64）。
 - 测试交付（用户确认）：本机 Ubuntu 上跑单元/集成测试；本次同时交付 QEMU 自动测试脚本，覆盖 Ubuntu 22.04/24.04 环境的冒烟测试与 arm64 构建 + 启动冒烟（无 KVM 时可用 TCG，脚本注明耗时）。
 
 ### 11.2 验收标准
 
-1. 能在干净的 Ubuntu 22.04/24.04 上安装并启动 `osdir.service`，浏览器打开默认端口出现登录页。
+1. 能在干净的 Ubuntu 22.04/24.04 上安装并启动 `ffos.service`，浏览器打开默认端口出现登录页。
 2. 管理员可创建普通用户并分配文件根与应用；普通用户登录后看不到未授权内容且无法调用管理接口。
 3. 六块核心功能按第 6 节可用；窗口最小化/切换不丢状态。
 4. 权限矩阵、路径逃逸、网关头伪造、未登录访问均有测试且通过。
@@ -473,12 +473,12 @@ Docker/容器应用、文件预览与压缩、回收站/分享、SMB/NFS 共享�
 
 - 目标最低硬件 4 GB Flash / 512 MB RAM，推荐 1 GB RAM；产品自身预算见第 10 节。
 - 技术栈：Go 后端（CGO 关闭、纯 Go SQLite、单二进制内嵌前端）+ Vue 3 + TypeScript + Vite。
-- `osdir` 第一版以 root 运行，后续再考虑特权 helper 拆分。
+- `ffos` 第一版以 root 运行，后续再考虑特权 helper 拆分。
 - 账户体系独立自建（不接 PAM/系统账号）。
 - 应用包方案：`.opkg` + manifest + systemd 服务 + 专用非特权用户；第一版不提供应用包内安装脚本，不做应用热升级。
 - 第一版设备管理不做格式化/分区，网络配置仅支持以太网 IPv4 静态/DHCP。
 - 文件管理不做预览/压缩/回收站/分享。
-- 启动级配置在 `/etc/osdir/config.toml`，业务配置在 SQLite（见 5.1）。
+- 启动级配置在 `/etc/ffos/config.toml`，业务配置在 SQLite（见 5.1）。
 
 ## 15. 确认记录
 

@@ -1,6 +1,6 @@
 // Command server 是 service-demo 示例应用的后端服务。
-// 它监听 OSDIR_APP_SOCKET 指定的 Unix socket（或 OSDIR_APP_PORT 指定的 127.0.0.1 端口），
-// 提供 "/" 页面与 "/api/hello" JSON 接口，并读取网关注入的 X-Osdir-User 身份头。
+// 它监听 FFOS_APP_SOCKET 指定的 Unix socket（或 FFOS_APP_PORT 指定的 127.0.0.1 端口），
+// 提供 "/" 页面与 "/api/hello" JSON 接口，并读取网关注入的 X-Ffos-User 身份头。
 package main
 
 import (
@@ -22,9 +22,9 @@ type helloResponse struct {
 	User string `json:"user"`
 }
 
-// currentUser 读取网关注入的 X-Osdir-User 请求头；该头由 osdir 网关清洗并写入，应用不可信任客户端直连伪造。
+// currentUser 读取网关注入的 X-Ffos-User 请求头；该头由 ffos 网关清洗并写入，应用不可信任客户端直连伪造。
 func currentUser(r *http.Request) string {
-	return r.Header.Get("X-Osdir-User")
+	return r.Header.Get("X-Ffos-User")
 }
 
 // indexHTML 读取 ui/index.html 并在占位位置展示当前用户；读取失败时返回最小页面。
@@ -69,8 +69,8 @@ func newHandler() http.Handler {
 }
 
 func main() {
-	// 优先使用 osdir 注入的 Unix socket 路径；否则监听本地 TCP 端口（便于本地开发）。
-	if sock := os.Getenv("OSDIR_APP_SOCKET"); sock != "" {
+	// 优先使用 ffos 注入的 Unix socket 路径；否则监听本地 TCP 端口（便于本地开发）。
+	if sock := os.Getenv("FFOS_APP_SOCKET"); sock != "" {
 		if err := os.MkdirAll(filepath.Dir(sock), 0o755); err != nil {
 			log.Fatalf("create socket dir: %v", err)
 		}
@@ -83,7 +83,7 @@ func main() {
 		log.Fatal(http.Serve(ln, newHandler()))
 	}
 	addr := "127.0.0.1:8080"
-	if port := os.Getenv("OSDIR_APP_PORT"); port != "" {
+	if port := os.Getenv("FFOS_APP_PORT"); port != "" {
 		addr = "127.0.0.1:" + port
 	}
 	log.Printf("service-demo listening on %s", addr)

@@ -5,6 +5,7 @@
  */
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useWindowStore, type WindowState } from './windowStore'
+import AppIcon from '../components/AppIcon.vue'
 
 const props = defineProps<{
   /** 当前窗口状态（来自 windowStore.windows 的响应式条目）。 */
@@ -138,7 +139,7 @@ onBeforeUnmount(endInteraction)
     @pointerdown="wm.focus(win.id)"
   >
     <header class="wm-titlebar" @pointerdown="beginMove">
-      <span class="wm-icon" aria-hidden="true">{{ win.icon }}</span>
+      <AppIcon class="wm-icon" :icon="win.icon" :icon-url="win.iconUrl" />
       <span class="wm-title" data-testid="window-title">{{ win.title }}</span>
       <div class="wm-controls">
         <button

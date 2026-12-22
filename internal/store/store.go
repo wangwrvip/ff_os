@@ -1,4 +1,4 @@
-// Package store 管理 osdir 的 SQLite 数据库连接与结构迁移。
+// Package store 管理 ffos 的 SQLite 数据库连接与结构迁移。
 package store
 
 import (

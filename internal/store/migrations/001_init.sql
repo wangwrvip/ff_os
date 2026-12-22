@@ -1,4 +1,4 @@
--- 001_init.sql：osdir 第一版全部业务表结构。
+-- 001_init.sql：ffos 第一版全部业务表结构。
 CREATE TABLE users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   username TEXT NOT NULL UNIQUE,

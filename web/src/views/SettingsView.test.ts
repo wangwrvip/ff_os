@@ -28,9 +28,6 @@ vi.mock('../api/files', () => ({
   searchFiles: vi.fn(),
   downloadUrl: vi.fn(),
   getFileRoots: vi.fn(),
-  createFileRoot: vi.fn(),
-  updateFileRoot: vi.fn(),
-  deleteFileRoot: vi.fn(),
   setUserFileRoots: vi.fn(),
   getUserFileRoots: vi.fn(),
 }))
@@ -79,11 +76,8 @@ describe('SettingsView', () => {
     mockedUsers.deleteUser.mockResolvedValue(undefined)
     mockedUsers.changePassword.mockResolvedValue(undefined)
     mockedFiles.getFileRoots.mockResolvedValue([
-      { id: 1, name: 'docs', path: '/srv/docs', access: 'rw' },
+      { id: 1, name: '文件空间', path: '/userdata/ff_os/files', access: 'rw' },
     ])
-    mockedFiles.createFileRoot.mockResolvedValue({ id: 2, name: 'media', path: '/srv/media', access: 'rw' })
-    mockedFiles.updateFileRoot.mockResolvedValue({ id: 1, name: 'docs', path: '/srv/docs', access: 'rw' })
-    mockedFiles.deleteFileRoot.mockResolvedValue(undefined)
     mockedFiles.setUserFileRoots.mockResolvedValue(undefined)
     mockedFiles.getUserFileRoots.mockResolvedValue([])
     mockedSettings.getSettings.mockResolvedValue({
@@ -96,13 +90,13 @@ describe('SettingsView', () => {
     })
   })
 
-  it('admin 显示「用户管理」「文件根」页签与修改密码之外的设置内容', async () => {
+  it('admin 显示「用户管理」「文件空间」页签与修改密码之外的设置内容', async () => {
     const wrapper = mountView('admin')
     await flushPromises()
     expect(wrapper.find('[data-testid="tab-users"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="tab-roots"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="tab-users"]').text()).toContain('用户管理')
-    expect(wrapper.find('[data-testid="tab-roots"]').text()).toContain('文件根')
+    expect(wrapper.find('[data-testid="tab-roots"]').text()).toContain('文件空间')
     expect(wrapper.find('[data-testid="change-password-form"]').exists()).toBe(false)
   })
 
@@ -142,22 +136,16 @@ describe('SettingsView', () => {
     expect(mockedUsers.changePassword).toHaveBeenCalledWith(2, { newPassword: 'newpass123' })
   })
 
-  it('文件根页签新增根调用 createFileRoot，删除根先确认', async () => {
+  it('文件空间页签只读展示固定根，不提供新增/编辑/删除任意路径入口', async () => {
     const wrapper = mountView('admin')
     await flushPromises()
     await wrapper.find('[data-testid="tab-roots"]').trigger('click')
-    const form = wrapper.find('[data-testid="create-root-form"]')
-    await form.find('[data-testid="root-name-input"]').setValue('media')
-    await form.find('[data-testid="root-path-input"]').setValue('/srv/media')
-    await form.trigger('submit')
-    await flushPromises()
-    expect(mockedFiles.createFileRoot).toHaveBeenCalledWith('media', '/srv/media')
-
-    await wrapper.find('[data-testid="delete-root-1"]').trigger('click')
-    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(true)
-    await wrapper.find('[data-testid="confirm-ok"]').trigger('click')
-    await flushPromises()
-    expect(mockedFiles.deleteFileRoot).toHaveBeenCalledWith(1)
+    expect(wrapper.find('[data-testid="roots-table"]').text()).toContain('文件空间')
+    expect(wrapper.find('[data-testid="roots-table"]').text()).toContain('/userdata/ff_os/files')
+    expect(wrapper.find('[data-testid="create-root-form"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="edit-root-1"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="delete-root-1"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="root-path-input"]').exists()).toBe(false)
   })
 
   it('用户授权页签勾选根与权限并保存调用 setUserFileRoots', async () => {

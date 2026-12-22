@@ -14,17 +14,17 @@
   <p id="user">等待桌面上下文…</p>
   <button id="notify" type="button">发送桌面通知</button>
   <script>
-    // 监听宿主注入的 osdir:context，展示当前用户信息。
+    // 监听宿主注入的 ffos:context，展示当前用户信息。
     window.addEventListener('message', function (event) {
       var data = event.data;
-      if (!data || data.type !== 'osdir:context' || data.v !== 1) return;
+      if (!data || data.type !== 'ffos:context' || data.v !== 1) return;
       document.getElementById('user').textContent =
         '当前用户：' + (data.user && data.user.name ? data.user.name : '未知') +
         '（' + (data.user && data.user.role ? data.user.role : '') + '）';
     });
     // 通过 Host Bridge 请求桌面通知。
     document.getElementById('notify').addEventListener('click', function () {
-      window.parent.postMessage({ type: 'osdir:notify', v: 1, text: '来自静态示例的问候' }, '*');
+      window.parent.postMessage({ type: 'ffos:notify', v: 1, text: '来自静态示例的问候' }, '*');
     });
   </script>
 </body>

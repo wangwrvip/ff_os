@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"osdir/internal/auth"
-	"osdir/internal/config"
-	"osdir/internal/httpapi"
-	"osdir/internal/platform"
-	"osdir/internal/store"
+	"ffos/internal/auth"
+	"ffos/internal/config"
+	"ffos/internal/httpapi"
+	"ffos/internal/platform"
+	"ffos/internal/store"
 )
 
 // fakeProvider 是测试用平台适配器：记录变更调用并可按需返回错误。
@@ -96,7 +96,7 @@ func (f *fakeProvider) Peripherals(context.Context) (platform.Peripherals, error
 func newPlatformEnv(t *testing.T, fake *fakeProvider) *testEnv {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := store.Open(filepath.Join(dir, "osdir.db"))
+	db, err := store.Open(filepath.Join(dir, "ffos.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}

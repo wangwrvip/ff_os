@@ -23,7 +23,7 @@ func (e *testEnv) login(username, password string) (*http.Cookie, string) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		e.t.Fatalf("decode login: %v", err)
 	}
-	cookie := findCookie(rec, "osdir_session")
+	cookie := findCookie(rec, "ffos_session")
 	if cookie == nil {
 		e.t.Fatal("login missing session cookie")
 	}

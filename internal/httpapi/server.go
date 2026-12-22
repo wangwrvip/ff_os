@@ -11,20 +11,20 @@ import (
 	"sync/atomic"
 	"time"
 
-	"osdir/internal/apps"
-	"osdir/internal/audit"
-	"osdir/internal/auth"
-	"osdir/internal/config"
-	"osdir/internal/files"
-	"osdir/internal/gateway"
-	"osdir/internal/metrics"
-	"osdir/internal/platform"
-	"osdir/internal/platform/ubuntu"
+	"ffos/internal/apps"
+	"ffos/internal/audit"
+	"ffos/internal/auth"
+	"ffos/internal/config"
+	"ffos/internal/files"
+	"ffos/internal/gateway"
+	"ffos/internal/metrics"
+	"ffos/internal/platform"
+	"ffos/internal/platform/ubuntu"
 )
 
 // 会话与登录保护常量。
 const (
-	sessionCookieName     = "osdir_session"
+	sessionCookieName     = "ffos_session"
 	sessionIdleTimeout    = 30 * time.Minute
 	sessionAbsoluteExpiry = 12 * time.Hour
 	loginMaxFailures      = 5
@@ -71,6 +71,15 @@ func WithApps(m *apps.Manager) ServerOption {
 	}
 }
 
+// WithFiles 注入文件服务（nil 时保留按配置 data_root 创建的默认实例）。
+func WithFiles(svc *files.Service) ServerOption {
+	return func(s *Server) {
+		if svc != nil {
+			s.files = svc
+		}
+	}
+}
+
 // WithMetrics 注入状态监控组件（collector/history/hub 为 nil 时保留默认实例）。
 func WithMetrics(collector *metrics.Collector, history *metrics.History, hub *metrics.Hub) ServerOption {
 	return func(s *Server) {
@@ -89,12 +98,18 @@ func WithMetrics(collector *metrics.Collector, history *metrics.History, hub *me
 // NewServer 创建 HTTP 服务实例（默认时钟为 time.Now，默认平台适配器为 Ubuntu 实现，
 // 默认创建独立的 collector/history/hub；生产入口 serve 会通过 WithMetrics 注入共享实例）。
 func NewServer(db *sql.DB, cfg config.Config, opts ...ServerOption) *Server {
+	// 文件管理固定根来自配置 data_root；测试/嵌入场景未设置 data_root 时回退到 data_dir，
+	// 以避免在未配置时访问当前工作目录。
+	dataRoot := cfg.DataRoot
+	if dataRoot == "" {
+		dataRoot = cfg.DataDir
+	}
 	s := &Server{
 		db:        db,
 		cfg:       cfg,
 		now:       time.Now,
 		platform:  ubuntu.New(ubuntu.Options{}),
-		files:     files.NewService(db),
+		files:     files.NewService(db, dataRoot),
 		appsMgr:   apps.NewManager(apps.ManagerOptions{DB: db, DataDir: cfg.DataDir, AppsDir: cfg.AppsDir, RunDir: cfg.RunDir}),
 		collector: metrics.NewCollector(metrics.Options{}),
 		history:   metrics.NewHistory(db, 7*24*time.Hour, time.Now),
@@ -149,12 +164,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/v1/device/storage/mount", s.requireAdmin(s.requireCSRF(s.handleDeviceMount)))
 	s.mux.HandleFunc("POST /api/v1/device/storage/unmount", s.requireAdmin(s.requireCSRF(s.handleDeviceUnmount)))
 	s.mux.HandleFunc("PATCH /api/v1/device/network/{iface}", s.requireAdmin(s.requireCSRF(s.handleDeviceNetworkUpdate)))
-	// 文件根授权与根管理：普通用户读自己的根；根 CRUD 与用户授权仅管理员。
+	// 文件授权：文件根固定为 <data_root>/files，仅保留只读查询与用户 rw/ro 授权，
+	// 不提供新增/修改/删除任意路径根的接口。
 	s.mux.HandleFunc("GET /api/v1/files/roots", s.requireUser(s.handleListMyFileRoots))
 	s.mux.HandleFunc("GET /api/v1/file-roots", s.requireAdmin(s.handleListFileRoots))
-	s.mux.HandleFunc("POST /api/v1/file-roots", s.requireAdmin(s.requireCSRF(s.handleCreateFileRoot)))
-	s.mux.HandleFunc("PATCH /api/v1/file-roots/{id}", s.requireAdmin(s.requireCSRF(s.handleUpdateFileRoot)))
-	s.mux.HandleFunc("DELETE /api/v1/file-roots/{id}", s.requireAdmin(s.requireCSRF(s.handleDeleteFileRoot)))
 	s.mux.HandleFunc("GET /api/v1/users/{id}/file-roots", s.requireAdmin(s.handleGetUserFileRoots))
 	s.mux.HandleFunc("PUT /api/v1/users/{id}/file-roots", s.requireAdmin(s.requireCSRF(s.handleSetUserFileRoots)))
 	// 文件操作：全部要求登录，写操作要求 CSRF。
@@ -178,6 +191,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/v1/apps/{id}/restart", s.requireAdmin(s.requireCSRF(s.handleAppRestart)))
 	s.mux.HandleFunc("PATCH /api/v1/apps/{id}", s.requireAdmin(s.requireCSRF(s.handleUpdateApp)))
 	s.mux.HandleFunc("GET /api/v1/apps/{id}/logs", s.requireAdmin(s.handleAppLogs))
+	s.mux.HandleFunc("GET /api/v1/apps/{id}/icon", s.requireUser(s.handleAppIcon))
 	// 统一应用网关：/apps/<id>/*（静态托管或反向代理），外层要求登录。
 	s.mux.Handle("/apps/", s.requireUser(s.handleAppGateway))
 	s.mux.HandleFunc("GET /api/v1/metrics/current", s.requireUser(s.handleMetricsCurrent))

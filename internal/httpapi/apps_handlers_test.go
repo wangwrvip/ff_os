@@ -15,11 +15,11 @@ import (
 	"testing"
 	"time"
 
-	"osdir/internal/apps"
-	"osdir/internal/auth"
-	"osdir/internal/config"
-	"osdir/internal/httpapi"
-	"osdir/internal/store"
+	"ffos/internal/apps"
+	"ffos/internal/auth"
+	"ffos/internal/config"
+	"ffos/internal/httpapi"
+	"ffos/internal/store"
 )
 
 // fakeAppsLifecycle 是 HTTP 测试用的生命周期替身。
@@ -63,7 +63,7 @@ func (fakeAppsRunner) Run(context.Context, string, ...string) ([]byte, error) { 
 func newAppsEnv(t *testing.T) (*testEnv, *fakeAppsLifecycle) {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := store.Open(filepath.Join(dir, "osdir.db"))
+	db, err := store.Open(filepath.Join(dir, "ffos.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -166,7 +166,7 @@ type appResponse struct {
 
 const handlerStaticManifest = `{"schemaVersion":1,"id":"com.example.static-hello","name":"Static Hello","version":"1.0.0","icon":"icon.svg","entry":{"type":"iframe","path":"/"},"trust":"trusted"}`
 
-const handlerServiceManifest = `{"schemaVersion":1,"id":"com.example.service-demo","name":"Service Demo","version":"1.0.0","icon":"icon.svg","entry":{"type":"iframe","path":"/"},"service":{"command":["bin/app","--socket","${OSDIR_APP_SOCKET}"],"upstream":{"kind":"unix"}},"trust":"trusted"}`
+const handlerServiceManifest = `{"schemaVersion":1,"id":"com.example.service-demo","name":"Service Demo","version":"1.0.0","icon":"icon.svg","entry":{"type":"iframe","path":"/"},"service":{"command":["bin/app","--socket","${FFOS_APP_SOCKET}"],"upstream":{"kind":"unix"}},"trust":"trusted"}`
 
 // TestAppsHandlersInstallListPatchAndPermissions 验证安装、列表过滤、授权、参数错误与卸载。
 func TestAppsHandlersInstallListPatchAndPermissions(t *testing.T) {
@@ -322,6 +322,54 @@ func TestAppsHandlersInstallListPatchAndPermissions(t *testing.T) {
 	}
 }
 
+// TestAppIconEndpoint 验证应用图标接口：未登录 401、admin 200、未授权用户 403、授权后 200、缺失 404。
+func TestAppIconEndpoint(t *testing.T) {
+	env, _ := newAppsEnv(t)
+	adminCookie, adminCSRF := env.setupAdmin()
+	aliceID := env.createUserViaAPI(adminCookie, adminCSRF, "alice", "alicepass1", "user")
+	aliceCookie, _ := env.login("alice", "alicepass1")
+	pkgData := buildAppPackage(t, handlerStaticManifest, map[string]string{
+		"ui/index.html": "<h1>hello</h1>",
+		"icon.svg":      "<svg/>",
+	})
+	rec := env.uploadAppPackage(adminCookie, adminCSRF, pkgData)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("install status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	id := "com.example.static-hello"
+	// 未登录 401。
+	rec = env.request(http.MethodGet, "/api/v1/apps/"+id+"/icon", nil, nil, "")
+	if rec.Code != http.StatusUnauthorized || errorCode(t, rec) != "AUTH_REQUIRED" {
+		t.Errorf("unauthenticated icon status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	// 管理员 200，内容类型与内容正确。
+	rec = env.request(http.MethodGet, "/api/v1/apps/"+id+"/icon", nil, adminCookie, "")
+	if rec.Code != http.StatusOK || rec.Body.String() != "<svg/>" {
+		t.Errorf("admin icon status=%d body=%q", rec.Code, rec.Body.String())
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "image/svg+xml" {
+		t.Errorf("icon Content-Type = %q, want image/svg+xml", ct)
+	}
+	// 未授权普通用户 403，授权后 200。
+	rec = env.request(http.MethodGet, "/api/v1/apps/"+id+"/icon", nil, aliceCookie, "")
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("alice icon before grant status=%d, want 403", rec.Code)
+	}
+	rec = env.request(http.MethodPatch, "/api/v1/apps/"+id, map[string]any{"allowedUserIds": []int64{aliceID}}, adminCookie, adminCSRF)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("grant status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	rec = env.request(http.MethodGet, "/api/v1/apps/"+id+"/icon", nil, aliceCookie, "")
+	if rec.Code != http.StatusOK || rec.Body.String() != "<svg/>" {
+		t.Errorf("alice icon after grant status=%d body=%q", rec.Code, rec.Body.String())
+	}
+	// 不存在的应用 404。
+	rec = env.request(http.MethodGet, "/api/v1/apps/no.such.app/icon", nil, adminCookie, "")
+	if rec.Code != http.StatusNotFound || errorCode(t, rec) != "APP_NOT_FOUND" {
+		t.Errorf("missing app icon status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
 // TestAppsServiceLifecycleHTTP 验证服务应用通过 HTTP 安装/启停/重启/日志/卸载的完整链路。
 func TestAppsServiceLifecycleHTTP(t *testing.T) {
 	env, lc := newAppsEnv(t)
@@ -340,7 +388,7 @@ func TestAppsServiceLifecycleHTTP(t *testing.T) {
 		t.Errorf("created service app = %+v", created.App)
 	}
 	joined := strings.Join(lc.calls, ",")
-	if !strings.Contains(joined, "Enable:osdir-app-"+id+".service") || !strings.Contains(joined, "Start:osdir-app-"+id+".service") {
+	if !strings.Contains(joined, "Enable:ffos-app-"+id+".service") || !strings.Contains(joined, "Start:ffos-app-"+id+".service") {
 		t.Errorf("lifecycle calls after install = %v", lc.calls)
 	}
 
@@ -351,7 +399,7 @@ func TestAppsServiceLifecycleHTTP(t *testing.T) {
 		}
 	}
 	joined = strings.Join(lc.calls, ",")
-	for _, want := range []string{"Stop:osdir-app-" + id + ".service", "Start:osdir-app-" + id + ".service", "Restart:osdir-app-" + id + ".service"} {
+	for _, want := range []string{"Stop:ffos-app-" + id + ".service", "Start:ffos-app-" + id + ".service", "Restart:ffos-app-" + id + ".service"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("lifecycle calls missing %s: %v", want, lc.calls)
 		}
@@ -373,7 +421,7 @@ func TestAppsServiceLifecycleHTTP(t *testing.T) {
 		t.Fatalf("uninstall status = %d body=%s", rec.Code, rec.Body.String())
 	}
 	joined = strings.Join(lc.calls, ",")
-	if !strings.Contains(joined, "Stop:osdir-app-"+id+".service") || !strings.Contains(joined, "Disable:osdir-app-"+id+".service") {
+	if !strings.Contains(joined, "Stop:ffos-app-"+id+".service") || !strings.Contains(joined, "Disable:ffos-app-"+id+".service") {
 		t.Errorf("lifecycle calls after uninstall = %v", lc.calls)
 	}
 }

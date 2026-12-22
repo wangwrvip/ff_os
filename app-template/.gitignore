@@ -1,5 +1,5 @@
 bin/*
 !bin/server
 dist/
-.osdir-dev/
+.ffos-dev/
 *.opkg

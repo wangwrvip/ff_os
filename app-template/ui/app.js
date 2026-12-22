@@ -1,12 +1,21 @@
 (function () {
   'use strict';
 
+  var APP_ID = 'com.example.app';
   var output = document.getElementById('output');
 
-  function send(type, payload) {
-    if (window.parent && window.parent !== window) {
-      window.parent.postMessage({ v: 1, type: type, payload: payload || {} }, '*');
+  // Host Bridge：所有消息使用顶层字段（type/v/appId + 消息专有字段）。
+  function send(type, fields) {
+    if (!window.parent || window.parent === window) {
+      return;
     }
+    var msg = { type: type, v: 1, appId: APP_ID };
+    if (fields) {
+      Object.keys(fields).forEach(function (key) {
+        msg[key] = fields[key];
+      });
+    }
+    window.parent.postMessage(msg, '*');
   }
 
   function show(value) {
@@ -20,21 +29,20 @@
     if (!data || data.v !== 1) {
       return;
     }
-    if (data.type === 'osdir:context') {
-      show(data.payload || {});
-    } else if (data.type === 'osdir:error') {
-      show('Host Bridge 错误: ' + JSON.stringify(data.payload || {}));
+    if (data.type === 'ffos:context') {
+      var user = data.user || {};
+      show('用户: ' + (user.name || '') + '（角色: ' + (user.role || '') + '）');
     }
   });
 
   document.getElementById('btn-title').addEventListener('click', function () {
-    send('osdir:window.setTitle', { title: 'My App' });
+    send('ffos:window.setTitle', { title: 'My App' });
   });
   document.getElementById('btn-notify').addEventListener('click', function () {
-    send('osdir:notify', { title: 'Hello', body: '来自独立应用示例的通知' });
+    send('ffos:notify', { text: '来自独立应用示例的通知' });
   });
 
-  send('osdir:context', {});
+  send('ffos:context', {});
   fetch('api/hello', { credentials: 'same-origin' })
     .then(function (resp) { return resp.json(); })
     .then(function (data) { show(data); })

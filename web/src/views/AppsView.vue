@@ -6,9 +6,10 @@
  */
 import { computed, onMounted, ref } from 'vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
+import AppIcon from '../components/AppIcon.vue'
 import { useAuthStore } from '../stores/auth'
 import { useNotificationsStore } from '../stores/notifications'
-import { useAppsStore } from '../stores/apps'
+import { appIconURL, useAppsStore } from '../stores/apps'
 import type { AppView } from '../api/apps'
 
 const auth = useAuthStore()
@@ -237,7 +238,7 @@ onMounted(() => {
       <tbody>
         <tr v-for="app in store.apps" :key="app.id" :data-testid="`app-row-${app.id}`">
           <td class="app-name-cell">
-            <span class="app-icon" aria-hidden="true">{{ app.icon }}</span>
+            <AppIcon class="app-icon" :icon="app.icon" :icon-url="appIconURL(app.id)" />
             <div>
               <strong>{{ app.name }}</strong>
               <div class="app-desc">{{ app.description }}</div>

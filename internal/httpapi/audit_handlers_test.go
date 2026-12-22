@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"osdir/internal/audit"
+	"ffos/internal/audit"
 )
 
 // TestAuditQueryAndPrune 验证审计查询权限、内容与按时间清理。

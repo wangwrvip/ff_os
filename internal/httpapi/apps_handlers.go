@@ -5,11 +5,14 @@ import (
 	"errors"
 	"io"
 	"log"
+	"mime"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
-	"osdir/internal/apps"
+	"ffos/internal/apps"
 )
 
 // writeAppError 把 apps 包错误映射为 HTTP 状态码与语义错误码。
@@ -41,6 +44,38 @@ func findAppView(list []apps.AppView, id string) (apps.AppView, error) {
 		}
 	}
 	return apps.AppView{}, apps.ErrNotFound
+}
+
+// handleAppIcon 返回应用图标（GET /apps/{id}/icon，所有已登录且有权限的用户可读）。
+// 图标来自安装目录中 manifest.icon 指向的常规文件；响应带私有缓存与 nosniff。
+func (s *Server) handleAppIcon(w http.ResponseWriter, r *http.Request) {
+	actor, ok := UserFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "AUTH_REQUIRED", "authentication required")
+		return
+	}
+	iconPath, err := s.appsMgr.IconPath(r.Context(), actor.UserID, actor.Role, r.PathValue("id"))
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	f, err := os.Open(iconPath)
+	if err != nil {
+		writeAppError(w, apps.ErrNotFound)
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		writeAppError(w, apps.ErrNotFound)
+		return
+	}
+	if ct := mime.TypeByExtension(strings.ToLower(filepath.Ext(iconPath))); ct != "" {
+		w.Header().Set("Content-Type", ct)
+	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, max-age=300")
+	http.ServeContent(w, r, filepath.Base(iconPath), info.ModTime(), f)
 }
 
 // handleListApps 返回当前用户可见的应用列表（GET /apps）。

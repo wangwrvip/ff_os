@@ -12,18 +12,18 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"osdir/internal/auth"
-	"osdir/internal/config"
-	"osdir/internal/httpapi"
-	"osdir/internal/metrics"
-	"osdir/internal/store"
+	"ffos/internal/auth"
+	"ffos/internal/config"
+	"ffos/internal/httpapi"
+	"ffos/internal/metrics"
+	"ffos/internal/store"
 )
 
 // newMetricsEnv 创建注入 metrics 组件的测试环境。
 func newMetricsEnv(t *testing.T) (*testEnv, *metrics.Hub) {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := store.Open(filepath.Join(dir, "osdir.db"))
+	db, err := store.Open(filepath.Join(dir, "ffos.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}

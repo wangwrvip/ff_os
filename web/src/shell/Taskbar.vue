@@ -5,6 +5,7 @@
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useWindowStore } from '../wm/windowStore'
+import AppIcon from '../components/AppIcon.vue'
 
 defineProps<{
   /** 开始菜单是否展开（用于按钮高亮状态）。 */
@@ -50,7 +51,7 @@ async function onLogout(): Promise<void> {
         :data-testid="`taskbar-item-${win.appId}`"
         @click="wm.focus(win.id)"
       >
-        <span class="task-icon" aria-hidden="true">{{ win.icon }}</span>
+        <AppIcon class="task-icon" :icon="win.icon" :icon-url="win.iconUrl" />
         <span class="task-title">{{ win.title }}</span>
       </button>
     </div>

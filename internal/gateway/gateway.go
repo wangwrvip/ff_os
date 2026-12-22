@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"osdir/internal/apps"
+	"ffos/internal/apps"
 )
 
 // TargetChecker 解析用户请求的应用目标（实现为 apps.Manager.Target）。
@@ -40,7 +40,7 @@ func New(checker TargetChecker) *Handler {
 // usernameCtxKey 是 context 中保存当前会话用户名的私有键类型。
 type usernameCtxKey struct{}
 
-// WithUsername 把已认证调用的用户名写入 context，供代理注入 X-Osdir-User。
+// WithUsername 把已认证调用的用户名写入 context，供代理注入 X-Ffos-User。
 func WithUsername(ctx context.Context, username string) context.Context {
 	return context.WithValue(ctx, usernameCtxKey{}, username)
 }
@@ -205,7 +205,7 @@ func serveStatic(w http.ResponseWriter, r *http.Request, target apps.Target, rel
 }
 
 // serveProxy 反向代理由静态网关路径剥离前缀后的请求到服务应用上游：
-// - 清洗客户端传入的 Cookie、X-Osdir-*、X-Forwarded-* 与 Forwarded；
+// - 清洗客户端传入的 Cookie、X-Ffos-*、X-Forwarded-* 与 Forwarded；
 // - 注入当前会话身份与 X-Forwarded-Prefix；
 // - 保持 query、流式刷新与 Upgrade（WebSocket）支持；上游不可用返回 502 JSON。
 func serveProxy(w http.ResponseWriter, r *http.Request, target apps.Target, relPath string, userID int64, role, appID string) {
@@ -253,7 +253,7 @@ func serveProxy(w http.ResponseWriter, r *http.Request, target apps.Target, relP
 			// 清洗所有客户端伪造的身份与转发头，以及站点 Cookie（不泄露给应用上游）。
 			for key := range pr.Out.Header {
 				lower := strings.ToLower(key)
-				if strings.HasPrefix(lower, "x-osdir-") ||
+				if strings.HasPrefix(lower, "x-ffos-") ||
 					strings.HasPrefix(lower, "x-forwarded-") ||
 					lower == "forwarded" || lower == "cookie" {
 					pr.Out.Header.Del(key)
@@ -261,10 +261,10 @@ func serveProxy(w http.ResponseWriter, r *http.Request, target apps.Target, relP
 			}
 			header := pr.Out.Header
 			header.Set("X-Forwarded-Prefix", "/apps/"+appID)
-			header.Set("X-Osdir-User-Id", strconv.FormatInt(userID, 10))
-			header.Set("X-Osdir-User", username)
-			header.Set("X-Osdir-Role", role)
-			header.Set("X-Osdir-App-Id", appID)
+			header.Set("X-Ffos-User-Id", strconv.FormatInt(userID, 10))
+			header.Set("X-Ffos-User", username)
+			header.Set("X-Ffos-Role", role)
+			header.Set("X-Ffos-App-Id", appID)
 		},
 		ErrorHandler: func(rw http.ResponseWriter, req *http.Request, err error) {
 			log.Printf("gateway upstream %s: %v", appID, err)

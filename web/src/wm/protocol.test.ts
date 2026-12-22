@@ -24,7 +24,7 @@ describe('Host Bridge protocol', () => {
     const spy = vi.spyOn(wm, 'setTitle')
     const ok = handleAppMessage(
       sw,
-      msgEvent(sw, { v: VERSION, type: 'osdir:window.setTitle', title: '应用标题' }),
+      msgEvent(sw, { v: VERSION, type: 'ffos:window.setTitle', title: '应用标题' }),
       wm,
       vi.fn(),
     )
@@ -32,24 +32,24 @@ describe('Host Bridge protocol', () => {
     expect(spy).toHaveBeenCalledWith(id, '应用标题')
   })
 
-  it('osdir:notify 调用 notify 收到文本', () => {
+  it('ffos:notify 调用 notify 收到文本', () => {
     const wm = useWindowStore()
     wm.open(app)
     const sw = {} as Window
     const notify = vi.fn()
-    const ok = handleAppMessage(sw, msgEvent(sw, { v: 1, type: 'osdir:notify', text: '任务完成' }), wm, notify)
+    const ok = handleAppMessage(sw, msgEvent(sw, { v: 1, type: 'ffos:notify', text: '任务完成' }), wm, notify)
     expect(ok).toBe(true)
     expect(notify).toHaveBeenCalledWith('任务完成')
   })
 
-  it('osdir:resize 更新窗口尺寸并限制最小 320x200', () => {
+  it('ffos:resize 更新窗口尺寸并限制最小 320x200', () => {
     const wm = useWindowStore()
     const id = wm.open(app)
     const sw = {} as Window
-    handleAppMessage(sw, msgEvent(sw, { v: 1, type: 'osdir:resize', width: 100, height: 100 }), wm, vi.fn())
+    handleAppMessage(sw, msgEvent(sw, { v: 1, type: 'ffos:resize', width: 100, height: 100 }), wm, vi.fn())
     expect(wm.windows[0].width).toBe(320)
     expect(wm.windows[0].height).toBe(200)
-    handleAppMessage(sw, msgEvent(sw, { v: 1, type: 'osdir:resize', width: 640, height: 480 }), wm, vi.fn())
+    handleAppMessage(sw, msgEvent(sw, { v: 1, type: 'ffos:resize', width: 640, height: 480 }), wm, vi.fn())
     expect(wm.windows[0].width).toBe(640)
     expect(wm.windows[0].height).toBe(480)
     expect(id).toBeTruthy()
@@ -64,7 +64,7 @@ describe('Host Bridge protocol', () => {
     const notify = vi.fn()
     const ok = handleAppMessage(
       sw,
-      msgEvent(other, { v: 1, type: 'osdir:notify', text: 'x' }),
+      msgEvent(other, { v: 1, type: 'ffos:notify', text: 'x' }),
       wm,
       notify,
     )
@@ -78,9 +78,9 @@ describe('Host Bridge protocol', () => {
     wm.open(app)
     const sw = {} as Window
     const notify = vi.fn()
-    expect(handleAppMessage(sw, msgEvent(sw, { v: 2, type: 'osdir:notify', text: 'x' }), wm, notify)).toBe(false)
-    expect(handleAppMessage(null, msgEvent(sw, { v: 1, type: 'osdir:notify', text: 'x' }), wm, notify)).toBe(false)
-    expect(handleAppMessage(sw, msgEvent(sw, { v: 1, type: 'osdir:unknown' }), wm, notify)).toBe(false)
+    expect(handleAppMessage(sw, msgEvent(sw, { v: 2, type: 'ffos:notify', text: 'x' }), wm, notify)).toBe(false)
+    expect(handleAppMessage(null, msgEvent(sw, { v: 1, type: 'ffos:notify', text: 'x' }), wm, notify)).toBe(false)
+    expect(handleAppMessage(sw, msgEvent(sw, { v: 1, type: 'ffos:unknown' }), wm, notify)).toBe(false)
     expect(handleAppMessage(sw, msgEvent(sw, null), wm, notify)).toBe(false)
     expect(notify).not.toHaveBeenCalled()
   })

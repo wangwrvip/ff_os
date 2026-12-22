@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"osdir/internal/platform"
+	"ffos/internal/platform"
 )
 
 // TestMountAndUnmountValidation 验证设备路径、挂载点范围、路径穿越与符号链接逃逸防护。

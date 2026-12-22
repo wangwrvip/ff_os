@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"osdir/internal/platform"
+	"ffos/internal/platform"
 )
 
 // deviceMountRequest 是 POST /device/storage/mount 请求体。

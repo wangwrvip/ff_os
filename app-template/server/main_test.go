@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// TestHelloHandler 验证 /api/hello 返回状态码 200 与接入的 osdir 身份头。
+// TestHelloHandler 验证 /api/hello 返回状态码 200 与接入的 ffos 身份头。
 func TestHelloHandler(t *testing.T) {
 	srv := httptest.NewServer(newHandler(t.TempDir()))
 	defer srv.Close()
@@ -15,7 +15,7 @@ func TestHelloHandler(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("X-Osdir-User", "alice")
+	req.Header.Set("X-Ffos-User", "alice")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)

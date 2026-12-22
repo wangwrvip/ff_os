@@ -87,14 +87,28 @@ describe('DesktopShell', () => {
     ])
     const { wrapper, wm } = mountShell()
     await flushPromises()
+    // 桌面图标使用图标接口提供的图片，而不是显示 icon.svg 文本。
+    const desktopIcon = wrapper.find('[data-testid="app-icon-app:com.example.hello"]')
+    expect(desktopIcon.exists()).toBe(true)
+    expect(desktopIcon.text()).not.toContain('icon.svg')
+    expect(desktopIcon.find('img').attributes('src')).toBe('/api/v1/apps/com.example.hello/icon')
+    // 内置应用仍显示字符图标。
+    expect(wrapper.find('[data-testid="app-icon-files"] img').exists()).toBe(false)
     await wrapper.find('[data-testid="start-button"]').trigger('click')
     const startApp = wrapper.findAll('[data-testid^="start-app-"]').find((b) => b.text().includes('Hello App'))
     expect(startApp).toBeTruthy()
+    expect(startApp!.find('img').attributes('src')).toBe('/api/v1/apps/com.example.hello/icon')
     await startApp!.trigger('click')
     await flushPromises()
 
     expect(wm.windows).toHaveLength(1)
     expect(wm.windows[0].kind).toBe('iframe')
+    expect(wrapper.find('[data-testid="window-app:com.example.hello"] .wm-icon img').attributes('src')).toBe(
+      '/api/v1/apps/com.example.hello/icon',
+    )
+    expect(wrapper.find('[data-testid="taskbar-item-app:com.example.hello"] .task-icon img').attributes('src')).toBe(
+      '/api/v1/apps/com.example.hello/icon',
+    )
     const iframe = wrapper.find('[data-testid="app-iframe-com.example.hello"]')
     expect(iframe.exists()).toBe(true)
     expect(iframe.attributes('src')).toBe('/apps/com.example.hello/')
@@ -107,7 +121,7 @@ describe('DesktopShell', () => {
         source: cw,
         data: {
           v: 1,
-          type: 'osdir:window.setTitle',
+          type: 'ffos:window.setTitle',
           appId: 'com.example.hello',
           title: '新标题',
         },

@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"osdir/internal/platform"
+	"ffos/internal/platform"
 )
 
 // Sensors 读取 thermal_zone 与 hwmon 传感器：

@@ -1,6 +1,6 @@
-// Command osdir-app 是 osdir 独立应用开发 CLI：
+// Command ffos-app 是 ffos 独立应用开发 CLI：
 // version / init / validate / pack / dev 子命令。
-// 仅作为开发机工具使用，运行时接口契约与 osdir 保持一致。
+// 仅作为开发机工具使用，运行时接口契约与 ffos 保持一致。
 package main
 
 import (
@@ -14,7 +14,7 @@ import (
 	"strings"
 	"syscall"
 
-	"osdir/internal/appdev"
+	"ffos/internal/appdev"
 )
 
 // version 由构建时 -ldflags "-X main.version=..." 注入，默认 dev。
@@ -22,11 +22,11 @@ var version = "dev"
 
 // usageText 是 CLI 帮助文本。
 const usageText = `用法：
-  osdir-app version
-  osdir-app init <dir> --id <app-id> --name <display-name> [--kind service|static] [--port 18090]
-  osdir-app validate <app-dir>
-  osdir-app pack <app-dir> <output.opkg>
-  osdir-app dev <app-dir> [--listen 127.0.0.1:18090] [--user dev] [--role admin] [--no-browser]
+  ffos-app version
+  ffos-app init <dir> --id <app-id> --name <display-name> [--kind service|static] [--port 18090]
+  ffos-app validate <app-dir>
+  ffos-app pack <app-dir> <output.opkg>
+  ffos-app dev <app-dir> [--listen 127.0.0.1:18090] [--user dev] [--role admin] [--no-browser]
 `
 
 // main 是 CLI 入口：运行子命令并以返回码退出。
@@ -47,10 +47,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "version":
 		if len(args) > 1 {
-			fmt.Fprintln(stderr, "osdir-app version: 不接受额外参数")
+			fmt.Fprintln(stderr, "ffos-app version: 不接受额外参数")
 			return 2
 		}
-		fmt.Fprintf(stdout, "osdir-app %s\n", version)
+		fmt.Fprintf(stdout, "ffos-app %s\n", version)
 		return 0
 	case "init":
 		return runInit(args[1:], stdout, stderr)
@@ -61,7 +61,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "dev":
 		return runDev(args[1:], stdout, stderr)
 	default:
-		fmt.Fprintf(stderr, "osdir-app: 未知子命令 %q\n%s", args[0], usageText)
+		fmt.Fprintf(stderr, "ffos-app: 未知子命令 %q\n%s", args[0], usageText)
 		return 2
 	}
 }
@@ -105,7 +105,7 @@ func parseInterspersed(fs *flag.FlagSet, args []string) error {
 	return fs.Parse(append(flagArgs, positional...))
 }
 
-// runInit 处理 `osdir-app init <dir> --id --name [--kind] [--port]`。
+// runInit 处理 `ffos-app init <dir> --id --name [--kind] [--port]`。
 func runInit(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("init", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -118,35 +118,35 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprint(stdout, usageText)
 			return 0
 		}
-		fmt.Fprintf(stderr, "osdir-app init: %v\n", err)
+		fmt.Fprintf(stderr, "ffos-app init: %v\n", err)
 		return 2
 	}
 	if fs.NArg() != 1 {
-		fmt.Fprintln(stderr, "osdir-app init: 需要且仅需要一个目标目录参数")
+		fmt.Fprintln(stderr, "ffos-app init: 需要且仅需要一个目标目录参数")
 		return 2
 	}
 	if *port < 0 || *port > 65535 {
-		fmt.Fprintln(stderr, "osdir-app init: --port 必须在 0-65535 之间")
+		fmt.Fprintln(stderr, "ffos-app init: --port 必须在 0-65535 之间")
 		return 2
 	}
 	if err := appdev.InitProject(appdev.InitOptions{
 		Dir: fs.Arg(0), ID: *id, Name: *name, Kind: *kind, DefaultPort: *port,
 	}); err != nil {
-		fmt.Fprintf(stderr, "osdir-app init: %v\n", err)
+		fmt.Fprintf(stderr, "ffos-app init: %v\n", err)
 		return 1
 	}
 	fmt.Fprintf(stdout, "已初始化应用工程：%s（id=%s, kind=%s）\n", fs.Arg(0), *id, *kind)
 	return 0
 }
 
-// runValidate 处理 `osdir-app validate <app-dir>`。
+// runValidate 处理 `ffos-app validate <app-dir>`。
 func runValidate(args []string, stdout, stderr io.Writer) int {
 	if len(args) != 1 || args[0] == "-h" || args[0] == "--help" {
 		if len(args) == 1 {
 			fmt.Fprint(stdout, usageText)
 			return 0
 		}
-		fmt.Fprintln(stderr, "osdir-app validate: 需要应用目录参数")
+		fmt.Fprintln(stderr, "ffos-app validate: 需要应用目录参数")
 		return 2
 	}
 	res := appdev.ValidateDir(args[0])
@@ -164,38 +164,38 @@ func runValidate(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// runPack 处理 `osdir-app pack <app-dir> <output.opkg>`。
+// runPack 处理 `ffos-app pack <app-dir> <output.opkg>`。
 func runPack(args []string, stdout, stderr io.Writer) int {
 	if len(args) != 2 {
-		fmt.Fprintln(stderr, "osdir-app pack: 需要 <app-dir> 与 <output.opkg> 两个参数")
+		fmt.Fprintln(stderr, "ffos-app pack: 需要 <app-dir> 与 <output.opkg> 两个参数")
 		return 2
 	}
 	if err := appdev.Pack(args[0], args[1]); err != nil {
-		fmt.Fprintf(stderr, "osdir-app pack: %v\n", err)
+		fmt.Fprintf(stderr, "ffos-app pack: %v\n", err)
 		return 1
 	}
 	fmt.Fprintf(stdout, "已生成应用包：%s\n", args[1])
 	return 0
 }
 
-// runDev 处理 `osdir-app dev <app-dir> [...]`：阻塞运行本地开发代理直到 Ctrl-C/SIGTERM。
+// runDev 处理 `ffos-app dev <app-dir> [...]`：阻塞运行本地开发代理直到 Ctrl-C/SIGTERM。
 func runDev(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("dev", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	listen := fs.String("listen", "127.0.0.1:18090", "本地监听地址")
-	user := fs.String("user", "dev", "模拟用户名（X-Osdir-User）")
-	role := fs.String("role", "admin", "模拟角色（X-Osdir-Role）")
+	user := fs.String("user", "dev", "模拟用户名（X-Ffos-User）")
+	role := fs.String("role", "admin", "模拟角色（X-Ffos-Role）")
 	noBrowser := fs.Bool("no-browser", false, "不自动打开浏览器（当前不自动打开）")
 	if err := parseInterspersed(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			fmt.Fprint(stdout, usageText)
 			return 0
 		}
-		fmt.Fprintf(stderr, "osdir-app dev: %v\n", err)
+		fmt.Fprintf(stderr, "ffos-app dev: %v\n", err)
 		return 2
 	}
 	if fs.NArg() > 1 {
-		fmt.Fprintln(stderr, "osdir-app dev: 接受零个或一个应用目录参数")
+		fmt.Fprintln(stderr, "ffos-app dev: 接受零个或一个应用目录参数")
 		return 2
 	}
 	appDir := "."
@@ -203,7 +203,7 @@ func runDev(args []string, stdout, stderr io.Writer) int {
 		appDir = fs.Arg(0)
 	}
 	if *user == "" || *role == "" {
-		fmt.Fprintln(stderr, "osdir-app dev: --user 与 --role 不能为空")
+		fmt.Fprintln(stderr, "ffos-app dev: --user 与 --role 不能为空")
 		return 2
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -218,7 +218,7 @@ func runDev(args []string, stdout, stderr io.Writer) int {
 		NoBrowser: *noBrowser,
 	})
 	if err != nil {
-		fmt.Fprintf(stderr, "osdir-app dev: %v\n", err)
+		fmt.Fprintf(stderr, "ffos-app dev: %v\n", err)
 		return 1
 	}
 	return 0

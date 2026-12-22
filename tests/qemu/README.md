@@ -37,9 +37,9 @@ tests/qemu/run.sh --arch aarch64 --image /path/to/jammy-server-cloudimg-arm64.im
 ## 脚本行为
 
 1. 检查依赖与镜像；缺少工具时输出明确错误并以退出码 2 结束。
-2. 准备与目标架构匹配的 `build/osdir`（x86_64）或 `build/osdir-linux-arm64`（aarch64），并交叉编译 `service-demo` 示例服务。
-3. 生成 cloud-init NoCloud seed（`cloud-localds`）与只读 9p 共享目录；虚拟机启动后挂载共享目录，把二进制复制到 `/usr/bin/osdir`，以 root 运行 `tests/integration/run.sh`。
-4. 使用 `-nographic` 收集串口输出；脚本检测到 `OSDIR_SMOKE_OK` 时退出 0，否则打印串口日志尾部并以非 0 退出。
+2. 准备与目标架构匹配的 `build/ffos`（x86_64）或 `build/ffos-linux-arm64`（aarch64），并交叉编译 `service-demo` 示例服务。
+3. 生成 cloud-init NoCloud seed（`cloud-localds`）与只读 9p 共享目录；虚拟机启动后挂载共享目录，把二进制复制到 `/usr/bin/ffos`，以 root 运行 `tests/integration/run.sh`。
+4. 使用 `-nographic` 收集串口输出；脚本检测到 `FFOS_SMOKE_OK` 时退出 0，否则打印串口日志尾部并以非 0 退出。
 5. 通过 `qemu-img` 覆盖层启动，不修改原始 cloud image。
 
 ## 说明

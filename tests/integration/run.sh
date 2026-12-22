@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# osdir 端到端集成冒烟脚本。
-# 在 Ubuntu 22.04/24.04 上运行：构建或使用 build/osdir，启动临时服务实例，
+# ffos 端到端集成冒烟脚本。
+# 在 Ubuntu 22.04/24.04 上运行：构建或使用 build/ffos，启动临时服务实例，
 # 覆盖初始化、用户/文件、设备/监控、示例应用安装与统一网关；
 # 具备 root + systemd 时额外覆盖服务应用生命周期、systemd 单元与 loop 挂载，否则输出 SKIP。
-# 任何失败以非 0 退出；全部通过时输出 OSDIR_SMOKE_OK。
+# 任何失败以非 0 退出；全部通过时输出 FFOS_SMOKE_OK。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-BIN="${OSDIR_BIN:-$ROOT/build/osdir}"
-ADDR="${OSDIR_TEST_ADDR:-127.0.0.1:18080}"
+BIN="${FFOS_BIN:-$ROOT/build/ffos}"
+ADDR="${FFOS_TEST_ADDR:-127.0.0.1:18080}"
 BASE="http://$ADDR"
 TMP="$(mktemp -d)"
 COOKIE="$TMP/cookies.txt"
@@ -96,12 +96,12 @@ chmod 0755 "$TMP" "$TMP/root"
 if [ "$FULL" -eq 0 ]; then
   # 非 root：应用运行目录/单元目录重定向到临时目录，仅测试静态应用；应用文件仍在 data_root/apps 下。
   mkdir -p "$TMP/run" "$TMP/units"
-  export OSDIR_RUN_DIR="$TMP/run"
-  export OSDIR_UNIT_DIR="$TMP/units"
+  export FFOS_RUN_DIR="$TMP/run"
+  export FFOS_UNIT_DIR="$TMP/units"
   skip "root + systemd 环境不可用：服务应用安装/启停、systemd 单元与 loop 挂载将被跳过"
 fi
 
-log "启动 osdir：$BIN serve --config $TMP/config.toml"
+log "启动 ffos：$BIN serve --config $TMP/config.toml"
 "$BIN" serve --config "$TMP/config.toml" > "$TMP/server.log" 2>&1 &
 PID=$!
 
@@ -111,11 +111,11 @@ for _ in $(seq 1 100); do
   if [ "$code" = "200" ]; then READY=1; break; fi
   if ! kill -0 "$PID" 2>/dev/null; then
     cat "$TMP/server.log" >&2 || true
-    fail "osdir 进程提前退出"
+    fail "ffos 进程提前退出"
   fi
   sleep 0.1
 done
-[ "$READY" -eq 1 ] || { cat "$TMP/server.log" >&2 || true; fail "osdir 未在预期时间内就绪"; }
+[ "$READY" -eq 1 ] || { cat "$TMP/server.log" >&2 || true; fail "ffos 未在预期时间内就绪"; }
 
 # 1) 初始化状态与创建管理员。
 req GET /api/v1/setup/status ""
@@ -136,24 +136,28 @@ expect 200 "setup status after setup"
 [ "$(json_path needsSetup < "$TMP/body")" = "False" ] || fail "初始化后 needsSetup 应为 false"
 log "初始化与管理员会话 OK"
 
-# 2) 创建普通用户与文件根，验证上传/列表/下载（含 Range）/删除。
+# 2) 创建普通用户；验证文件管理固定根为 <data_root>/files，不接受任意路径根配置；
+#    验证上传/列表/下载（含 Range）/删除。
 req POST /api/v1/users '{"username":"alice","password":"password123","role":"user"}'
 expect 201 "create user alice"
 ALICE_ID="$(json_path user.id < "$TMP/body")"
 [ -n "$ALICE_ID" ] || fail "创建用户响应缺少 id"
 
-mkdir -p "$TMP/root"
-ROOT_DIR="$TMP/root"
-ROOT_BODY="$(python3 -c 'import json,sys; print(json.dumps({"name":"smoke-root","path":sys.argv[1]}))' "$ROOT_DIR")"
-req POST /api/v1/file-roots "$ROOT_BODY"
-expect 201 "create file root"
-RID="$(json_path id < "$TMP/body")"
-[ -n "$RID" ] || fail "创建文件根响应缺少 id"
+# 任意路径文件根新增接口已移除（405）；固定根由启动流程自动创建。
+req POST /api/v1/file-roots "{\"name\":\"bad\",\"path\":\"$TMP\"}"
+expect 405 "arbitrary file root creation disabled"
+req GET /api/v1/files/roots ""
+expect 200 "get fixed file root"
+RID="$(json_path roots.0.id < "$TMP/body")"
+ROOT_PATH="$(json_path roots.0.path < "$TMP/body")"
+[ -n "$RID" ] || fail "固定文件根响应缺少 id"
+[ "$ROOT_PATH" = "$TMP/root/files" ] || fail "固定文件根路径应为 $TMP/root/files，实际 $ROOT_PATH"
+[ -d "$ROOT_PATH" ] || fail "固定文件空间目录未自动创建"
 
 req PUT "/api/v1/users/$ALICE_ID/file-roots" "{\"roots\":[{\"rootId\":$RID,\"access\":\"rw\"}]}"
-expect 204 "grant file root to alice"
+expect 204 "grant fixed file root to alice"
 
-printf 'hello osdir range test\n' > "$TMP/upload.txt"
+printf 'hello ffos range test\n' > "$TMP/upload.txt"
 HTTP_CODE="$(curl -sS -b "$COOKIE" -c "$COOKIE" -o "$TMP/body" -w '%{http_code}' -X POST \
   -H "X-CSRF-Token: $CSRF" -H "Origin: $BASE" \
   -F "file=@$TMP/upload.txt;filename=hello.txt" \
@@ -163,6 +167,7 @@ expect 204 "upload file"
 req GET "/api/v1/files/list?rootId=$RID&path=" ""
 expect 200 "list files"
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert any(i["name"]=="hello.txt" for i in d["items"]), d' "$TMP/body" || fail "列表缺少 hello.txt"
+[ -f "$ROOT_PATH/hello.txt" ] || fail "上传文件应落在固定文件空间 $ROOT_PATH"
 
 HTTP_CODE="$(curl -sS -b "$COOKIE" -o "$TMP/downloaded" -w '%{http_code}' "$BASE/api/v1/files/download?rootId=$RID&path=hello.txt")"
 expect 200 "download file"
@@ -178,7 +183,7 @@ expect 400 "path escape rejected"
 
 req POST /api/v1/files/delete "{\"rootId\":$RID,\"path\":\"hello.txt\",\"recursive\":false}"
 expect 204 "delete file"
-[ -e "$ROOT_DIR/hello.txt" ] && fail "删除后文件仍存在"
+[ -e "$ROOT_PATH/hello.txt" ] && fail "删除后文件仍存在"
 log "文件上传/列表/下载（含 Range）/越界拒绝/删除 OK"
 
 # 3) 设备与监控只读接口。
@@ -203,7 +208,7 @@ HTTP_CODE="$(curl -sS -b "$COOKIE" -c "$COOKIE" -o "$TMP/body" -w '%{http_code}'
 expect 201 "install static-hello"
 [ "$(json_path app.id < "$TMP/body")" = "com.example.static-hello" ] || fail "静态应用 id 不符"
 [ -d "$TMP/root/apps/com.example.static-hello" ] || fail "应用应安装到 <data_root>/apps/<id>"
-[ -f "$TMP/root/data/osdir.db" ] || fail "SQLite 应位于 <data_root>/data/osdir.db"
+[ -f "$TMP/root/data/ffos.db" ] || fail "SQLite 应位于 <data_root>/data/ffos.db"
 
 HTTP_CODE="$(curl -sS -b "$COOKIE" -o "$TMP/page" -w '%{http_code}' "$BASE/apps/com.example.static-hello/")"
 expect 200 "static app gateway"
@@ -226,8 +231,8 @@ log "静态示例应用安装/网关/卸载 OK"
 SVC_SRC="$TMP/service-demo-src"
 cp -R "$ROOT/examples/apps/service-demo" "$SVC_SRC"
 mkdir -p "$SVC_SRC/bin"
-if [ -n "${OSDIR_SERVICE_SERVER_BIN:-}" ] && [ -x "${OSDIR_SERVICE_SERVER_BIN:-}" ]; then
-  cp "$OSDIR_SERVICE_SERVER_BIN" "$SVC_SRC/bin/server"
+if [ -n "${FFOS_SERVICE_SERVER_BIN:-}" ] && [ -x "${FFOS_SERVICE_SERVER_BIN:-}" ]; then
+  cp "$FFOS_SERVICE_SERVER_BIN" "$SVC_SRC/bin/server"
 elif [ -x "$ROOT/examples/apps/service-demo/bin/server" ]; then
   cp "$ROOT/examples/apps/service-demo/bin/server" "$SVC_SRC/bin/server"
 elif command -v go >/dev/null 2>&1; then
@@ -255,11 +260,11 @@ if [ "$FULL" -eq 1 ]; then
   done
   [ "$SVC_OK" -eq 1 ] || { cat "$TMP/server.log" >&2 || true; fail "服务应用网关页面未就绪或未注入 admin 用户"; }
 
-  HTTP_CODE="$(curl -sS -b "$COOKIE" -o "$TMP/body" -w '%{http_code}' -H 'X-Osdir-User: evil' "$BASE/apps/com.example.service-demo/api/hello")"
+  HTTP_CODE="$(curl -sS -b "$COOKIE" -o "$TMP/body" -w '%{http_code}' -H 'X-Ffos-User: evil' "$BASE/apps/com.example.service-demo/api/hello")"
   expect 200 "service app api/hello"
   python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d.get("app")=="service-demo" and d.get("user")=="admin", d' "$TMP/body" || fail "网关身份头错误或伪造头未被清洗"
 
-  [ -f /etc/systemd/system/osdir-app-com.example.service-demo.service ] || fail "缺少应用 systemd 单元"
+  [ -f /etc/systemd/system/ffos-app-com.example.service-demo.service ] || fail "缺少应用 systemd 单元"
 
   req GET /api/v1/apps ""
   expect 200 "list apps after service install"
@@ -281,28 +286,28 @@ if [ "$FULL" -eq 1 ]; then
 
   req DELETE "/api/v1/apps/com.example.service-demo?deleteData=false" ""
   expect 204 "uninstall service-demo"
-  [ -f /etc/systemd/system/osdir-app-com.example.service-demo.service ] && fail "卸载后 systemd 单元仍存在"
+  [ -f /etc/systemd/system/ffos-app-com.example.service-demo.service ] && fail "卸载后 systemd 单元仍存在"
   [ -d "$TMP/root/apps/com.example.service-demo" ] && fail "卸载后安装目录仍存在"
   log "服务示例应用安装/网关/身份头清洗/启停重启/日志/卸载 OK"
 else
   skip "跳过服务应用安装与生命周期（非 root 或 systemd 不可用）；已验证打包：$TMP/service-demo.opkg"
 fi
 
-# 6) root + systemd：osdir.service 单元语法与 loop 挂载/卸载。
+# 6) root + systemd：ffos.service 单元语法与 loop 挂载/卸载。
 if [ "$FULL" -eq 1 ]; then
-  if command -v systemd-analyze >/dev/null 2>&1 && [ -x /usr/bin/osdir ]; then
-    cp "$ROOT/deploy/osdir.service.example" "$TMP/osdir.service"
-    systemd-analyze verify "$TMP/osdir.service" || fail "osdir.service 单元语法校验失败"
-    log "osdir.service 单元语法 OK"
+  if command -v systemd-analyze >/dev/null 2>&1 && [ -x /usr/bin/ffos ]; then
+    cp "$ROOT/deploy/ffos.service.example" "$TMP/ffos.service"
+    systemd-analyze verify "$TMP/ffos.service" || fail "ffos.service 单元语法校验失败"
+    log "ffos.service 单元语法 OK"
   else
-    skip "跳过 osdir.service 语法校验（需要 systemd-analyze 且 /usr/bin/osdir 存在）"
+    skip "跳过 ffos.service 语法校验（需要 systemd-analyze 且 /usr/bin/ffos 存在）"
   fi
 
   if command -v losetup >/dev/null 2>&1 && command -v mkfs.ext4 >/dev/null 2>&1 && [ -e /dev/loop-control ] && [ -d /mnt ]; then
     truncate -s 16M "$TMP/loop.img"
     mkfs.ext4 -q -F "$TMP/loop.img"
     LOOPDEV="$(losetup -f --show "$TMP/loop.img")"
-    MNTDIR="/mnt/osdir-smoke-$$"
+    MNTDIR="/mnt/ffos-smoke-$$"
     mkdir -p "$MNTDIR"
     req POST /api/v1/device/storage/mount "{\"device\":\"$LOOPDEV\",\"mountpoint\":\"$MNTDIR\"}"
     expect 204 "mount loop device"
@@ -322,4 +327,4 @@ if [ "$FULL" -eq 1 ]; then
 fi
 
 log "全部集成检查通过"
-echo "OSDIR_SMOKE_OK"
+echo "FFOS_SMOKE_OK"

@@ -100,6 +100,7 @@ describe('apps store', () => {
     expect(rootApp.kind).toBe('iframe')
     expect(rootApp.title).toBe('Demo App')
     expect(rootApp.icon).toBe('icon.svg')
+    expect(rootApp.iconUrl).toBe('/api/v1/apps/com.example.root/icon')
     expect(rootApp.url).toBe('/apps/com.example.root/')
 
     const subApp = getIframeAppDef(makeApp({ id: 'com.example.sub', entry: { type: 'iframe', path: '/ui' } }))

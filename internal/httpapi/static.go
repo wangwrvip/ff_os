@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"osdir/web"
+	"ffos/web"
 )
 
 // serveWithStatic 在最外层处理 SPA 静态资源回退，API 与网关路径交给 mux。

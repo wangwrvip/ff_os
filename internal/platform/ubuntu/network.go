@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"osdir/internal/platform"
+	"ffos/internal/platform"
 )
 
 // ifacePattern 限制网络接口名长度与字符集，避免命令注入与 netplan 文件名穿越。
@@ -205,7 +205,7 @@ func (p *Provider) configureWithNMCLI(ctx context.Context, iface string, cfg pla
 	return nil
 }
 
-// configureWithNetplan 在无 nmcli 环境写入 0600 的 90-osdir-<iface>.yaml 并执行 netplan apply。
+// configureWithNetplan 在无 nmcli 环境写入 0600 的 90-ffos-<iface>.yaml 并执行 netplan apply。
 func (p *Provider) configureWithNetplan(ctx context.Context, iface string, cfg platform.NetworkConfig, addrCIDR string) error {
 	var b strings.Builder
 	b.WriteString("network:\n")
@@ -235,7 +235,7 @@ func (p *Provider) configureWithNetplan(ctx context.Context, iface string, cfg p
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("create netplan dir: %w", err)
 	}
-	path := filepath.Join(dir, "90-osdir-"+iface+".yaml")
+	path := filepath.Join(dir, "90-ffos-"+iface+".yaml")
 	if err := os.WriteFile(path, []byte(b.String()), 0o600); err != nil {
 		return fmt.Errorf("write netplan config: %w", err)
 	}

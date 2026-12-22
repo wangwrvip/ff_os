@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SSH 终端</title>
+  <link rel="stylesheet" href="./vendor/xterm.css">
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: #0b1220;
+      color: #e2e8f0;
+      overflow: hidden;
+    }
+    #app { height: 100%; display: flex; flex-direction: column; }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px; background: #111827; border-bottom: 1px solid #1f2937;
+      flex: 0 0 auto;
+    }
+    header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+    #user-info { font-size: 12px; color: #94a3b8; }
+    #connect-panel {
+      padding: 10px 14px; background: #0f172a; border-bottom: 1px solid #1f2937;
+      flex: 0 0 auto;
+    }
+    #connect-form {
+      display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end;
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #94a3b8; }
+    .field input, .field select, .field textarea {
+      background: #1e293b; color: #e2e8f0; border: 1px solid #334155;
+      border-radius: 6px; padding: 6px 8px; font-size: 13px; min-height: 32px;
+    }
+    .field input:focus, .field select:focus, .field textarea:focus { outline: 2px solid #3b82f6; outline-offset: 1px; }
+    .field input[type="number"] { width: 86px; }
+    #host { width: 180px; }
+    #username { width: 120px; }
+    #password, #passphrase { width: 180px; }
+    #key-fields { display: flex; gap: 12px; flex-wrap: wrap; }
+    #key-fields[hidden] { display: none; }
+    #private-key { width: 260px; height: 64px; resize: vertical; font-family: ui-monospace, monospace; font-size: 11px; }
+    .buttons { display: flex; gap: 8px; align-items: center; padding-bottom: 1px; }
+    button {
+      border: 0; border-radius: 6px; padding: 7px 14px; font-size: 13px;
+      cursor: pointer; background: #2563eb; color: #fff;
+    }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button.secondary { background: #334155; }
+    button.danger { background: #b91c1c; }
+    button.success { background: #15803d; }
+    #status { margin-top: 8px; font-size: 12px; min-height: 16px; color: #94a3b8; }
+    #status.ok { color: #86efac; }
+    #status.error { color: #fca5a5; }
+    #status.warn { color: #fcd34d; }
+    #hostkey-panel {
+      margin: 8px 14px 0; padding: 10px 12px; border: 1px solid #b45309;
+      background: #451a03; border-radius: 8px; font-size: 12px; display: flex;
+      flex-wrap: wrap; gap: 8px 12px; align-items: center; flex: 0 0 auto;
+    }
+    #hostkey-panel[hidden] { display: none; }
+    #hostkey-panel code { color: #fde68a; word-break: break-all; }
+    #terminal-wrap {
+      flex: 1 1 auto; min-height: 0; padding: 8px; background: #0b1220;
+    }
+    #terminal { width: 100%; height: 100%; min-height: 160px; }
+    .xterm { height: 100%; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header>
+      <h1>SSH 终端</h1>
+      <span id="user-info">独立页面</span>
+    </header>
+    <section id="connect-panel">
+      <form id="connect-form" autocomplete="off">
+        <label class="field">连接目标
+          <select id="mode" name="mode">
+            <option value="local">本机设备</option>
+            <option value="remote">远程设备</option>
+          </select>
+        </label>
+        <label class="field">主机
+          <input id="host" name="host" value="127.0.0.1" placeholder="主机名或 IP" spellcheck="false">
+        </label>
+        <label class="field">端口
+          <input id="port" name="port" type="number" min="1" max="65535" value="22">
+        </label>
+        <label class="field">用户名
+          <input id="username" name="username" value="root" spellcheck="false">
+        </label>
+        <label class="field">认证方式
+          <select id="auth-method" name="auth-method">
+            <option value="password">密码</option>
+            <option value="privateKey">私钥</option>
+          </select>
+        </label>
+        <label class="field" id="password-field">密码
+          <input id="password" name="password" type="password" autocomplete="off">
+        </label>
+        <div id="key-fields" hidden>
+          <label class="field">私钥（PEM/OpenSSH）
+            <textarea id="private-key" name="private-key" spellcheck="false" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>
+          </label>
+          <label class="field">私钥口令（可选）
+            <input id="passphrase" name="passphrase" type="password" autocomplete="off">
+          </label>
+        </div>
+        <div class="buttons">
+          <button id="connect-btn" type="submit">连接</button>
+          <button id="disconnect-btn" type="button" class="secondary" disabled>断开</button>
+        </div>
+      </form>
+      <div id="status" role="status" aria-live="polite">未连接</div>
+    </section>
+    <section id="hostkey-panel" hidden>
+      <div>
+        主机 <strong id="hostkey-target"></strong> 的主机密钥指纹：<code id="hostkey-fingerprint"></code>
+        （算法 <span id="hostkey-algorithm"></span>）
+      </div>
+      <button id="hostkey-accept" type="button" class="success">接受并继续</button>
+      <button id="hostkey-reject" type="button" class="danger">拒绝</button>
+    </section>
+    <div id="terminal-wrap"><div id="terminal"></div></div>
+  </div>
+  <script src="./vendor/xterm.js"></script>
+  <script src="./vendor/addon-fit.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

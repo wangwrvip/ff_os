@@ -21,14 +21,14 @@ import (
 	"syscall"
 	"time"
 
-	"osdir/internal/apps"
+	"ffos/internal/apps"
 )
 
-// DevOptions 是本地开发代理（osdir-app dev / NewDev）的参数。
+// DevOptions 是本地开发代理（ffos-app dev / NewDev）的参数。
 // AppDir 为应用目录；Listen 为监听地址（默认 127.0.0.1:18090）；
-// UserID/Username/Role 为模拟注入的 osdir 身份（默认 1/dev/admin）；
+// UserID/Username/Role 为模拟注入的 ffos 身份（默认 1/dev/admin）；
 // Output 接收子进程输出与访问地址提示（默认 io.Discard，RunDev 默认 os.Stdout）；
-// DevDir 为开发期数据/配置/运行目录（默认 <app>/.osdir-dev）；
+// DevDir 为开发期数据/配置/运行目录（默认 <app>/.ffos-dev）；
 // NoBrowser 保留给 CLI 兼容（CLI 不自动打开浏览器）。
 type DevOptions struct {
 	AppDir    string
@@ -68,8 +68,8 @@ func (d *Dev) Close() error {
 }
 
 // NewDev 校验应用并创建本地开发代理。
-// 静态应用直接返回托管 ui/ 的处理器；服务应用会准备 .osdir-dev 目录、启动
-// manifest.service.command 子进程、注入 OSDIR_APP_* 环境变量并等待上游就绪，
+// 静态应用直接返回托管 ui/ 的处理器；服务应用会准备 .ffos-dev 目录、启动
+// manifest.service.command 子进程、注入 FFOS_APP_* 环境变量并等待上游就绪，
 // 然后返回执行前缀重写、头清洗/注入与 WebSocket 反向代理的处理器。
 // 参数 ctx 取消时会自动 Close；调用方必须调用 Close 释放子进程。
 func NewDev(ctx context.Context, opts DevOptions) (*Dev, error) {
@@ -93,7 +93,7 @@ func NewDev(ctx context.Context, opts DevOptions) (*Dev, error) {
 	}
 	devDir := opts.DevDir
 	if devDir == "" {
-		devDir = filepath.Join(absApp, ".osdir-dev")
+		devDir = filepath.Join(absApp, ".ffos-dev")
 	}
 	prefix := "/apps/" + manifest.ID
 
@@ -124,12 +124,12 @@ func NewDev(ctx context.Context, opts DevOptions) (*Dev, error) {
 	if upstreamKind == "" {
 		upstreamKind = "unix"
 	}
-	// env 是子进程环境：先剔除宿主已有的 OSDIR_APP_*，再注入本次开发会话值。
-	env := filterOutEnv(os.Environ(), "OSDIR_APP_")
+	// env 是子进程环境：先剔除宿主已有的 FFOS_APP_*，再注入本次开发会话值。
+	env := filterOutEnv(os.Environ(), "FFOS_APP_")
 	env = append(env,
-		"OSDIR_APP_ID="+manifest.ID,
-		"OSDIR_APP_DATA_DIR="+dataDir,
-		"OSDIR_APP_CONFIG_DIR="+configDir,
+		"FFOS_APP_ID="+manifest.ID,
+		"FFOS_APP_DATA_DIR="+dataDir,
+		"FFOS_APP_CONFIG_DIR="+configDir,
 	)
 	var (
 		socketPath string
@@ -142,7 +142,7 @@ func NewDev(ctx context.Context, opts DevOptions) (*Dev, error) {
 		socketPath = filepath.Join(runDir, "app.sock")
 		// 清理上次异常退出可能残留的 socket 文件。
 		_ = os.Remove(socketPath)
-		env = append(env, "OSDIR_APP_SOCKET="+socketPath)
+		env = append(env, "FFOS_APP_SOCKET="+socketPath)
 		targetHost = "app"
 		transport = &http.Transport{
 			Proxy:             nil,
@@ -154,14 +154,14 @@ func NewDev(ctx context.Context, opts DevOptions) (*Dev, error) {
 			IdleConnTimeout: 30 * time.Second,
 		}
 	case "tcp":
-		// 向内核申请一个空闲本地端口；关闭监听后把端口注入 OSDIR_APP_PORT 供子进程监听。
+		// 向内核申请一个空闲本地端口；关闭监听后把端口注入 FFOS_APP_PORT 供子进程监听。
 		ln, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
 			return nil, fmt.Errorf("allocate tcp port: %w", err)
 		}
 		port := ln.Addr().(*net.TCPAddr).Port
 		_ = ln.Close()
-		env = append(env, "OSDIR_APP_PORT="+strconv.Itoa(port))
+		env = append(env, "FFOS_APP_PORT="+strconv.Itoa(port))
 		targetHost = "127.0.0.1:" + strconv.Itoa(port)
 		transport = &http.Transport{
 			Proxy:             nil,
@@ -225,7 +225,7 @@ func NewDev(ctx context.Context, opts DevOptions) (*Dev, error) {
 	proxy := &httputil.ReverseProxy{
 		Transport:     transport,
 		FlushInterval: -1,
-		ErrorLog:      log.New(output, "osdir-app dev proxy: ", log.LstdFlags),
+		ErrorLog:      log.New(output, "ffos-app dev proxy: ", log.LstdFlags),
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			// 路径剥离 /apps/<id> 前缀后转发，保留 query。
 			rest := strings.TrimPrefix(pr.In.URL.Path, prefix)
@@ -237,22 +237,22 @@ func NewDev(ctx context.Context, opts DevOptions) (*Dev, error) {
 			pr.Out.URL.Path = rest
 			pr.Out.URL.RawPath = ""
 			pr.Out.URL.RawQuery = pr.In.URL.RawQuery
-			// 清洗客户端伪造的 Cookie、X-Osdir-*、X-Forwarded-* 与 Forwarded。
+			// 清洗客户端伪造的 Cookie、X-Ffos-*、X-Forwarded-* 与 Forwarded。
 			for key := range pr.Out.Header {
 				lower := strings.ToLower(key)
-				if strings.HasPrefix(lower, "x-osdir-") ||
+				if strings.HasPrefix(lower, "x-ffos-") ||
 					strings.HasPrefix(lower, "x-forwarded-") ||
 					lower == "forwarded" || lower == "cookie" {
 					pr.Out.Header.Del(key)
 				}
 			}
-			// 注入模拟 osdir 身份与子路径前缀（与生产统一网关保持一致）。
+			// 注入模拟 ffos 身份与子路径前缀（与生产统一网关保持一致）。
 			hdr := pr.Out.Header
 			hdr.Set("X-Forwarded-Prefix", prefix)
-			hdr.Set("X-Osdir-User-Id", strconv.FormatInt(opts.UserID, 10))
-			hdr.Set("X-Osdir-User", opts.Username)
-			hdr.Set("X-Osdir-Role", opts.Role)
-			hdr.Set("X-Osdir-App-Id", manifest.ID)
+			hdr.Set("X-Ffos-User-Id", strconv.FormatInt(opts.UserID, 10))
+			hdr.Set("X-Ffos-User", opts.Username)
+			hdr.Set("X-Ffos-Role", opts.Role)
+			hdr.Set("X-Ffos-App-Id", manifest.ID)
 		},
 		ErrorHandler: func(rw http.ResponseWriter, _ *http.Request, _ error) {
 			writeDevError(rw, http.StatusBadGateway, "GATEWAY_UPSTREAM", "upstream unavailable")
@@ -385,7 +385,7 @@ func serveStatic(w http.ResponseWriter, r *http.Request, uiDir, prefix string) {
 	http.ServeContent(w, r, filepath.Base(resolved), info.ModTime(), f)
 }
 
-// writeDevError 写与 osdir 网关一致的 JSON 错误信封。
+// writeDevError 写与 ffos 网关一致的 JSON 错误信封。
 func writeDevError(w http.ResponseWriter, status int, code, message string) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
@@ -431,7 +431,7 @@ func RunDev(ctx context.Context, opts DevOptions) error {
 		return fmt.Errorf("listen %s: %w", opts.Listen, err)
 	}
 	url := "http://" + ln.Addr().String() + dev.Prefix + "/"
-	fmt.Fprintf(out, "osdir-app dev: %s (Ctrl-C 退出)\n", url)
+	fmt.Fprintf(out, "ffos-app dev: %s (Ctrl-C 退出)\n", url)
 	srv := &http.Server{
 		Handler:           dev.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,

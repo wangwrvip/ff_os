@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "task": 2,
+  "task_doc": "任务列表/index.md",
+  "name": "实现 SSH 终端应用（应用包）",
+  "title": "实现 SSH 终端应用（应用包）",
+  "started_at": "2026-12-22T00:54:14Z",
+  "start_date": "2026-12-22",
+  "base_ref": "c5e7ae8e32d515adb387f190aac6237929c8dec0",
+  "language": "zh"
+}

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"osdir/internal/platform"
+	"ffos/internal/platform"
 )
 
 // Options 配置 Ubuntu 平台适配器（所有字段可选）。

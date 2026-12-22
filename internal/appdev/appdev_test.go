@@ -18,12 +18,12 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"osdir/internal/apps"
+	"ffos/internal/apps"
 )
 
 // TestMain 在子进程模式下充当测试用应用服务（避免测试期间额外编译二进制）：
 // 复制当前测试二进制为 app/bin/server 后，NewDev 以专用环境变量启动它，
-// 这里拦截并监听 OSDIR_APP_SOCKET/OSDIR_APP_PORT，提供 /api/hello 与 /ws 回显。
+// 这里拦截并监听 FFOS_APP_SOCKET/FFOS_APP_PORT，提供 /api/hello 与 /ws 回显。
 func TestMain(m *testing.M) {
 	if os.Getenv("APPSDK_HELPER_SERVER") == "1" {
 		runHelperServer()
@@ -40,12 +40,12 @@ func runHelperServer() {
 		_ = json.NewEncoder(w).Encode(map[string]string{
 			"path":   r.URL.Path,
 			"query":  r.URL.RawQuery,
-			"user":   r.Header.Get("X-Osdir-User"),
-			"role":   r.Header.Get("X-Osdir-Role"),
-			"appId":  r.Header.Get("X-Osdir-App-Id"),
+			"user":   r.Header.Get("X-Ffos-User"),
+			"role":   r.Header.Get("X-Ffos-Role"),
+			"appId":  r.Header.Get("X-Ffos-App-Id"),
 			"prefix": r.Header.Get("X-Forwarded-Prefix"),
 			"cookie": r.Header.Get("Cookie"),
-			"fake":   r.Header.Get("X-Osdir-Fake"),
+			"fake":   r.Header.Get("X-Ffos-Fake"),
 		})
 	})
 	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
@@ -69,12 +69,12 @@ func runHelperServer() {
 		ln  net.Listener
 		err error
 	)
-	if sock := os.Getenv("OSDIR_APP_SOCKET"); sock != "" {
+	if sock := os.Getenv("FFOS_APP_SOCKET"); sock != "" {
 		_ = os.MkdirAll(filepath.Dir(sock), 0o755)
 		_ = os.Remove(sock)
 		ln, err = net.Listen("unix", sock)
 	} else {
-		addr := "127.0.0.1:" + os.Getenv("OSDIR_APP_PORT")
+		addr := "127.0.0.1:" + os.Getenv("FFOS_APP_PORT")
 		ln, err = net.Listen("tcp", addr)
 	}
 	if err != nil {
@@ -210,6 +210,17 @@ func TestInitProject(t *testing.T) {
 	if res := ValidateDir(serviceDir); len(res.Errors) != 0 {
 		t.Errorf("service generated invalid: %v", res.Errors)
 	}
+	// 生成的前端脚本必须注入 manifest id 且 Host Bridge 使用顶层字段（非 payload 包装）。
+	appJS, err := os.ReadFile(filepath.Join(serviceDir, "ui", "app.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(appJS), "var APP_ID = 'com.example.myapp';") || strings.Contains(string(appJS), "__APP_ID__") {
+		t.Errorf("generated app.js missing manifest app id")
+	}
+	if strings.Contains(string(appJS), "payload:") || !strings.Contains(string(appJS), "ffos:window.setTitle") {
+		t.Errorf("generated app.js Host Bridge fields must be top-level")
+	}
 	if err := InitProject(InitOptions{Dir: serviceDir, ID: "com.example.myapp", Name: "My App", Kind: "service"}); err == nil {
 		t.Error("expected error for non-empty dir")
 	}
@@ -226,7 +237,7 @@ func TestInitProject(t *testing.T) {
 	}
 }
 
-// TestPack 验证打包内容、排除目录与 osdir ExtractPackage 兼容性。
+// TestPack 验证打包内容、排除目录与 ffos ExtractPackage 兼容性。
 func TestPack(t *testing.T) {
 	dir := t.TempDir()
 	writeAppFiles(t, dir, testServiceManifest, map[string]string{
@@ -270,7 +281,7 @@ func TestPack(t *testing.T) {
 			t.Errorf("packed name should be excluded: %q", name)
 		}
 	}
-	// 打包产物应可被 osdir ExtractPackage 安全解压并解析。
+	// 打包产物应可被 ffos ExtractPackage 安全解压并解析。
 	pf, err := os.Open(out)
 	if err != nil {
 		t.Fatal(err)
@@ -294,7 +305,7 @@ func TestPack(t *testing.T) {
 		t.Fatalf("output opkg should not be packed: %v", inAppNames)
 	}
 	for name := range inAppNames {
-		if strings.HasPrefix(name, ".osdir-pack-") {
+		if strings.HasPrefix(name, ".ffos-pack-") {
 			t.Fatalf("temp package file should not be packed: %q", name)
 		}
 	}
@@ -426,9 +437,9 @@ func TestDevServiceProxy(t *testing.T) {
 	defer ts.Close()
 
 	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/apps/com.example.service/api/hello?x=1", nil)
-	req.Header.Set("X-Osdir-User", "evil")
-	req.Header.Set("X-Osdir-Fake", "evil")
-	req.Header.Set("Cookie", "osdir_session=secret")
+	req.Header.Set("X-Ffos-User", "evil")
+	req.Header.Set("X-Ffos-Fake", "evil")
+	req.Header.Set("Cookie", "ffos_session=secret")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("proxy request: %v", err)
@@ -490,14 +501,14 @@ func TestDevServiceProxy(t *testing.T) {
 	if errEnv.Error.Code != "GATEWAY_UPSTREAM" {
 		t.Fatalf("error code = %q", errEnv.Error.Code)
 	}
-	sock := filepath.Join(dir, ".osdir-dev", "run", "app.sock")
+	sock := filepath.Join(dir, ".ffos-dev", "run", "app.sock")
 	if _, err := os.Stat(sock); !os.IsNotExist(err) {
 		t.Fatalf("socket should be cleaned up, stat err=%v", err)
 	}
 }
 
 // TestAppTemplateStandaloneBuild 在仓库外复制 app-template，验证 make test/build/pack
-// 与打包产物可被 osdir ExtractPackage 解压；同时检查模板不引用 osdir 内部包。
+// 与打包产物可被 ffos ExtractPackage 解压；同时检查模板不引用 ffos 内部包。
 func TestAppTemplateStandaloneBuild(t *testing.T) {
 	src, err := filepath.Abs(filepath.Join("..", "..", "app-template"))
 	if err != nil {
@@ -520,7 +531,7 @@ func TestAppTemplateStandaloneBuild(t *testing.T) {
 	runMake("test")
 	runMake("build")
 	runMake("pack")
-	// 模板源码不得 import osdir/internal。
+	// 模板源码不得 import ffos/internal。
 	err = filepath.WalkDir(dst, func(p string, d os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -530,8 +541,8 @@ func TestAppTemplateStandaloneBuild(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			if strings.Contains(string(data), "osdir/internal") {
-				t.Errorf("%s imports osdir/internal", p)
+			if strings.Contains(string(data), "ffos/internal") {
+				t.Errorf("%s imports ffos/internal", p)
 			}
 		}
 		return nil
@@ -580,7 +591,7 @@ func copyTree(src, dst string) error {
 	})
 }
 
-// TestTemplateDirValid 验证仓库内 app-template 可被校验且不引用 osdir 内部包。
+// TestTemplateDirValid 验证仓库内 app-template 可被校验且不引用 ffos 内部包。
 func TestTemplateDirValid(t *testing.T) {
 	dir, err := filepath.Abs(filepath.Join("..", "..", "app-template"))
 	if err != nil {
@@ -590,6 +601,16 @@ func TestTemplateDirValid(t *testing.T) {
 	if len(res.Errors) != 0 {
 		t.Fatalf("app-template invalid: %v", res.Errors)
 	}
+	tplJS, err := os.ReadFile(filepath.Join(dir, "ui", "app.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(tplJS), "var APP_ID = 'com.example.app';") || strings.Contains(string(tplJS), "__APP_ID__") {
+		t.Errorf("app-template ui/app.js app id mismatch")
+	}
+	if strings.Contains(string(tplJS), "payload:") {
+		t.Errorf("app-template ui/app.js must not wrap Host Bridge fields in payload")
+	}
 	entries, err := os.ReadDir(filepath.Join(dir, "server"))
 	if err != nil {
 		t.Fatalf("read template server: %v", err)
@@ -597,8 +618,8 @@ func TestTemplateDirValid(t *testing.T) {
 	for _, entry := range entries {
 		if strings.HasSuffix(entry.Name(), ".go") {
 			data, _ := os.ReadFile(filepath.Join(dir, "server", entry.Name()))
-			if strings.Contains(string(data), "osdir/internal") {
-				t.Errorf("template must not import osdir/internal: %s", entry.Name())
+			if strings.Contains(string(data), "ffos/internal") {
+				t.Errorf("template must not import ffos/internal: %s", entry.Name())
 			}
 		}
 	}

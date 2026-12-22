@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"osdir/internal/store"
+	"ffos/internal/store"
 )
 
 // TestLogAndPrune 验证审计写入字段与按时间清理。
 func TestLogAndPrune(t *testing.T) {
-	db, err := store.Open(filepath.Join(t.TempDir(), "osdir.db"))
+	db, err := store.Open(filepath.Join(t.TempDir(), "ffos.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}

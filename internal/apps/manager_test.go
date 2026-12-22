@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"osdir/internal/store"
+	"ffos/internal/store"
 )
 
 // fakeLifecycle 记录生命周期方法调用，可配置返回值与失败方法。
@@ -227,8 +227,8 @@ func TestInstallServiceApp(t *testing.T) {
 	configPath := filepath.Join(dataPath, "config")
 	runPath := filepath.Join(env.runDir, "apps", id)
 	socketPath := filepath.Join(runPath, "app.sock")
-	unitPath := filepath.Join(env.unitDir, "osdir-app-"+id+".service")
-	unitName := "osdir-app-" + id + ".service"
+	unitPath := filepath.Join(env.unitDir, "ffos-app-"+id+".service")
+	unitName := "ffos-app-" + id + ".service"
 
 	if _, err := os.Stat(filepath.Join(installDir, "bin", "app")); err != nil {
 		t.Errorf("installed binary missing: %v", err)
@@ -255,10 +255,10 @@ func TestInstallServiceApp(t *testing.T) {
 	username := appUserName(id)
 	for _, want := range []string{
 		"ExecStart=" + filepath.Join(installDir, "bin", "app") + " --socket " + socketPath,
-		"Environment=OSDIR_APP_ID=" + id,
-		"Environment=OSDIR_APP_SOCKET=" + socketPath,
-		"Environment=OSDIR_APP_DATA_DIR=" + dataPath,
-		"Environment=OSDIR_APP_CONFIG_DIR=" + configPath,
+		"Environment=FFOS_APP_ID=" + id,
+		"Environment=FFOS_APP_SOCKET=" + socketPath,
+		"Environment=FFOS_APP_DATA_DIR=" + dataPath,
+		"Environment=FFOS_APP_CONFIG_DIR=" + configPath,
 		"User=" + username,
 		"WorkingDirectory=" + installDir,
 	} {
@@ -266,7 +266,7 @@ func TestInstallServiceApp(t *testing.T) {
 			t.Errorf("unit missing %q:\n%s", want, unit)
 		}
 	}
-	if strings.Contains(unit, "${OSDIR_APP_SOCKET}") {
+	if strings.Contains(unit, "${FFOS_APP_SOCKET}") {
 		t.Errorf("unit still contains unreplaced placeholder:\n%s", unit)
 	}
 
@@ -323,6 +323,89 @@ func TestInstallServiceApp(t *testing.T) {
 	}
 }
 
+// TestInstallServiceAppDirPermissions 回归：安装目录与父目录必须对专用用户可遍历，
+// 数据目录保持 0700；已有过紧的父目录权限应在安装时修复（root+systemd 实装踩坑）。
+func TestInstallServiceAppDirPermissions(t *testing.T) {
+	env := newManagerTestEnv(t)
+	// 模拟旧版本/失败安装遗留的过紧父目录权限。
+	for _, p := range []string{
+		env.appsDir,
+		filepath.Join(env.dataDir, "apps"),
+		filepath.Join(env.runDir, "apps"),
+	} {
+		if err := os.MkdirAll(p, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(p, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := env.manager.Install(context.Background(), serviceAppPkg(t), env.adminID); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	id := "com.example.service-demo"
+	paths := map[string]os.FileMode{
+		env.appsDir:                            0o755,
+		filepath.Join(env.appsDir, id):         0o755,
+		env.dataDir:                            0o755,
+		filepath.Join(env.dataDir, "apps"):     0o755,
+		env.runDir:                             0o755,
+		filepath.Join(env.runDir, "apps"):      0o755,
+		filepath.Join(env.dataDir, "apps", id): 0o700,
+		filepath.Join(env.runDir, "apps", id):  0o755,
+	}
+	for p, want := range paths {
+		info, err := os.Stat(p)
+		if err != nil {
+			t.Errorf("stat %s: %v", p, err)
+			continue
+		}
+		if info.Mode().Perm() != want {
+			t.Errorf("%s mode = %o, want %o", p, info.Mode().Perm(), want)
+		}
+	}
+}
+
+// TestIconPathAccessAndSafety 验证图标路径解析、授权、缺失与符号链接逃逸拒绝。
+func TestIconPathAccessAndSafety(t *testing.T) {
+	env := newManagerTestEnv(t)
+	ctx := context.Background()
+	id := "com.example.static-hello"
+	if _, err := env.manager.Install(ctx, staticAppPkg(t), env.adminID); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	p, err := env.manager.IconPath(ctx, env.adminID, "admin", id)
+	if err != nil {
+		t.Fatalf("IconPath admin: %v", err)
+	}
+	if filepath.Base(p) != "icon.svg" {
+		t.Errorf("icon path = %s, want icon.svg", p)
+	}
+	// 未授权普通用户 403。
+	if _, err := env.manager.IconPath(ctx, env.aliceID, "user", id); !errors.Is(err, ErrForbidden) {
+		t.Errorf("unauthorized user err = %v, want ErrForbidden", err)
+	}
+	// 授权后可访问。
+	allow := []int64{env.aliceID}
+	if err := env.manager.UpdateSettings(ctx, id, nil, &allow); err != nil {
+		t.Fatalf("UpdateSettings: %v", err)
+	}
+	if _, err := env.manager.IconPath(ctx, env.aliceID, "user", id); err != nil {
+		t.Errorf("authorized user err = %v", err)
+	}
+	// 不存在应用返回 ErrNotFound。
+	if _, err := env.manager.IconPath(ctx, env.adminID, "admin", "no.such.app"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("missing app err = %v, want ErrNotFound", err)
+	}
+	// 图标文件缺失返回 ErrNotFound。
+	if err := os.Remove(filepath.Join(env.appsDir, id, "icon.svg")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.manager.IconPath(ctx, env.adminID, "admin", id); !errors.Is(err, ErrNotFound) {
+		t.Errorf("missing icon err = %v, want ErrNotFound", err)
+	}
+}
+
 // TestInstallStaticAppAndAccess 验证静态应用不触发生命周期/用户创建，并验证授权与列表过滤。
 func TestInstallStaticAppAndAccess(t *testing.T) {
 	env := newManagerTestEnv(t)
@@ -341,7 +424,7 @@ func TestInstallStaticAppAndAccess(t *testing.T) {
 	if len(env.runner.callsCopy()) != 0 {
 		t.Errorf("static install should not call runner: %v", env.runner.callsCopy())
 	}
-	unitPath := filepath.Join(env.unitDir, "osdir-app-"+id+".service")
+	unitPath := filepath.Join(env.unitDir, "ffos-app-"+id+".service")
 	if _, err := os.Stat(unitPath); !os.IsNotExist(err) {
 		t.Errorf("static app should not write unit file")
 	}
@@ -425,8 +508,8 @@ func TestLifecycleOperationsAndUpdateSettings(t *testing.T) {
 		t.Fatalf("Install: %v", err)
 	}
 	id := "com.example.service-demo"
-	unitName := "osdir-app-" + id + ".service"
-	unit := "osdir-app-" + id + ".service"
+	unitName := "ffos-app-" + id + ".service"
+	unit := "ffos-app-" + id + ".service"
 	socketPath := filepath.Join(env.runDir, "apps", id, "app.sock")
 
 	env.lc.resetCalls()
@@ -525,7 +608,7 @@ func TestUninstall(t *testing.T) {
 		t.Fatalf("Install: %v", err)
 	}
 	id := "com.example.service-demo"
-	unitName := "osdir-app-" + id + ".service"
+	unitName := "ffos-app-" + id + ".service"
 	dataPath := filepath.Join(env.dataDir, "apps", id)
 	installDir := filepath.Join(env.appsDir, id)
 	unitPath := filepath.Join(env.unitDir, unitName)
@@ -600,7 +683,7 @@ func TestInstallRollbackOnLifecycleFailure(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(env.dataDir, "apps", id)); !os.IsNotExist(err) {
 		t.Errorf("data dir should be removed on rollback")
 	}
-	if _, err := os.Stat(filepath.Join(env.unitDir, "osdir-app-"+id+".service")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(env.unitDir, "ffos-app-"+id+".service")); !os.IsNotExist(err) {
 		t.Errorf("unit file should be removed on rollback")
 	}
 	var count int
@@ -653,11 +736,11 @@ func TestRenderUnitEscapesSystemdArgs(t *testing.T) {
 			Command: []string{"bin/app", "--url", "http://x/a%20b", `a"b`},
 		},
 	}
-	unit, err := renderUnit(m, "/opt/osdir/apps/com.example.escape", "/var/lib/osdir/apps/com.example.escape", "/data/config", "/run/osdir/apps/com.example.escape/app.sock", "", "osdir-app-escape")
+	unit, err := renderUnit(m, "/opt/ffos/apps/com.example.escape", "/var/lib/ffos/apps/com.example.escape", "/data/config", "/run/ffos/apps/com.example.escape/app.sock", "", "ffos-app-escape")
 	if err != nil {
 		t.Fatalf("renderUnit: %v", err)
 	}
-	if !strings.Contains(unit, "ExecStart=/opt/osdir/apps/com.example.escape/bin/app --url http://x/a%%20b \"a\\\"b\"") {
+	if !strings.Contains(unit, "ExecStart=/opt/ffos/apps/com.example.escape/bin/app --url http://x/a%%20b \"a\\\"b\"") {
 		t.Fatalf("unexpected ExecStart escaping:\n%s", unit)
 	}
 }

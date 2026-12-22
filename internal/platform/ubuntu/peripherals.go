@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"sort"
 
-	"osdir/internal/platform"
+	"ffos/internal/platform"
 )
 
 // Peripherals 从 sysfs 读取 USB 设备（含 idVendor/idProduct 的条目）与串口设备

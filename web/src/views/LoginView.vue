@@ -37,7 +37,7 @@ async function onSubmit(): Promise<void> {
 <template>
   <main class="login-page">
     <form class="login-card" @submit.prevent="onSubmit">
-      <h1>{{ auth.needsSetup ? '初始化 osdir' : '登录 osdir' }}</h1>
+      <h1>{{ auth.needsSetup ? '初始化 ffos' : '登录 ffos' }}</h1>
       <label v-if="auth.needsSetup">
         <span>初始化 token</span>
         <input v-model="token" data-testid="token" autocomplete="off" />

@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"osdir/internal/auth"
+	"ffos/internal/auth"
 )
 
 // ManagerOptions 配置应用管理器；零值目录使用系统默认路径。
@@ -46,6 +46,58 @@ type AppView struct {
 	AllowedUserIDs []int64 `json:"allowedUserIds"`
 }
 
+// IconPath 解析应用图标的绝对磁盘路径，并校验调用用户是否有权访问该应用。
+// 规则：
+// - 管理员可访问任意已安装应用；普通用户需要 app_access 授权记录；
+// - 图标路径来自 manifest.icon（相对安装目录），解析符号链接后必须仍位于应用安装目录内；
+// - 图标缺失、非常规文件或路径逃逸返回 ErrNotFound（HTTP 404）。
+// 参数 userID/role 为当前会话身份；id 为应用 id。返回可读取的图标文件路径或错误。
+func (m *Manager) IconPath(ctx context.Context, userID int64, role, id string) (string, error) {
+	_, manifest, err := m.loadApp(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if role != auth.RoleAdmin {
+		var count int
+		if err := m.db.QueryRowContext(ctx,
+			`SELECT count(*) FROM app_access WHERE app_id = ? AND user_id = ?`, id, userID).Scan(&count); err != nil {
+			return "", err
+		}
+		if count == 0 {
+			return "", ErrForbidden
+		}
+	}
+	installDir := filepath.Join(m.appsDir, id)
+	installRoot, err := filepath.EvalSymlinks(installDir)
+	if err != nil {
+		return "", fmt.Errorf("%w: app files missing", ErrNotFound)
+	}
+	installRoot = filepath.Clean(installRoot)
+	rel := manifest.Icon
+	if rel == "" || filepath.IsAbs(rel) || strings.ContainsRune(rel, 0) || strings.Contains(rel, "\\") {
+		return "", fmt.Errorf("%w: invalid icon path", ErrNotFound)
+	}
+	candidate := filepath.Join(installRoot, filepath.FromSlash(rel))
+	resolved, err := filepath.EvalSymlinks(candidate)
+	if err != nil || !withinAppDir(installRoot, resolved) {
+		return "", fmt.Errorf("%w: icon missing", ErrNotFound)
+	}
+	info, err := os.Stat(resolved)
+	if err != nil || !info.Mode().IsRegular() {
+		return "", fmt.Errorf("%w: icon missing", ErrNotFound)
+	}
+	return resolved, nil
+}
+
+// withinAppDir 判断 target 是否等于或位于 root 内（均为清理后的绝对路径）。
+func withinAppDir(root, target string) bool {
+	rel, err := filepath.Rel(root, target)
+	if err != nil || filepath.IsAbs(rel) {
+		return false
+	}
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
+}
+
 // Target 是统一网关路由所需的解析结果；Kind 为 static|unix|tcp。
 type Target struct {
 	ID           string
@@ -70,15 +122,15 @@ type Manager struct {
 func NewManager(opts ManagerOptions) *Manager {
 	appsDir := opts.AppsDir
 	if appsDir == "" {
-		appsDir = "/opt/osdir/apps"
+		appsDir = "/opt/ffos/apps"
 	}
 	dataDir := opts.DataDir
 	if dataDir == "" {
-		dataDir = "/var/lib/osdir"
+		dataDir = "/var/lib/ffos"
 	}
 	runDir := opts.RunDir
 	if runDir == "" {
-		runDir = "/run/osdir"
+		runDir = "/run/ffos"
 	}
 	unitDir := opts.UnitDir
 	if unitDir == "" {
@@ -110,10 +162,10 @@ func NewManager(opts ManagerOptions) *Manager {
 
 // unitName 返回应用对应的 systemd 单元名。
 func unitName(id string) string {
-	return "osdir-app-" + id + ".service"
+	return "ffos-app-" + id + ".service"
 }
 
-// appUserName 生成专用系统用户名：osdir-app-<前15位 [a-z0-9-] 字符>-<sha256(id)前6位hex>。
+// appUserName 生成专用系统用户名：ffos-app-<前15位 [a-z0-9-] 字符>-<sha256(id)前6位hex>。
 // 前缀截断到 15 位，使总长度不超过 Linux useradd 常用的 32 字符上限（10+15+1+6=32）；
 // 唯一性由 id 的 sha256 前 6 位保证。
 func appUserName(id string) string {
@@ -131,7 +183,7 @@ func appUserName(id string) string {
 		prefix = "app"
 	}
 	sum := sha256.Sum256([]byte(id))
-	return fmt.Sprintf("osdir-app-%s-%s", prefix, hex.EncodeToString(sum[:])[:6])
+	return fmt.Sprintf("ffos-app-%s-%s", prefix, hex.EncodeToString(sum[:])[:6])
 }
 
 // appRow 是 apps 表的一行查询结果。
@@ -171,10 +223,20 @@ func (m *Manager) loadApp(ctx context.Context, id string) (appRow, Manifest, err
 	return row, manifest, nil
 }
 
+// ensureDir 创建目录并显式设为指定权限（MkdirAll 对已存在目录不修改权限）。
+// 用于修复历史遗留或手工创建的过紧目录权限，保证服务应用专用用户可遍历。
+func ensureDir(path string, mode os.FileMode) error {
+	if err := os.MkdirAll(path, mode); err != nil {
+		return err
+	}
+	return os.Chmod(path, mode)
+}
+
 // Install 安装应用包：安全解压到临时目录 → 计算上游 → 创建目录/用户/unit → 启停 → 写数据库。
 // 任一环节失败都会回滚已创建的目录、unit、系统用户与数据库记录。
 func (m *Manager) Install(ctx context.Context, r io.Reader, installedBy int64) (AppView, error) {
-	if err := os.MkdirAll(m.appsDir, 0o755); err != nil {
+	// 父目录必须对应用专用用户可遍历（0755）；已有过紧权限（历史版本/手工目录）在此修复。
+	if err := ensureDir(m.appsDir, 0o755); err != nil {
 		return AppView{}, fmt.Errorf("create apps dir: %w", err)
 	}
 	tempDir, err := os.MkdirTemp(m.appsDir, ".tmp-")
@@ -278,26 +340,40 @@ func (m *Manager) Install(ctx context.Context, r io.Reader, installedBy int64) (
 		return AppView{}, fmt.Errorf("move app files: %w", err)
 	}
 	installCreated = true
+	// os.MkdirTemp 默认 0700，必须放宽为 0755，否则 systemd 以专用用户启动时 WorkingDirectory/ExecStart 不可访问。
+	if err := ensureDir(installDir, 0o755); err != nil {
+		return AppView{}, fmt.Errorf("chmod install dir: %w", err)
+	}
 
 	if manifest.Service != nil {
+		// 数据根、数据 apps 父目录、运行根与运行 apps 父目录必须对专用用户可遍历（0755）；
+		// 应用自身数据目录保持 0700 并 chown 给专用用户。
+		if err := ensureDir(m.dataDir, 0o755); err != nil {
+			return AppView{}, fmt.Errorf("chmod data root: %w", err)
+		}
+		if err := ensureDir(filepath.Join(m.dataDir, "apps"), 0o755); err != nil {
+			return AppView{}, fmt.Errorf("create data apps dir: %w", err)
+		}
+		if err := ensureDir(m.runDir, 0o755); err != nil {
+			return AppView{}, fmt.Errorf("chmod run root: %w", err)
+		}
+		if err := ensureDir(filepath.Join(m.runDir, "apps"), 0o755); err != nil {
+			return AppView{}, fmt.Errorf("create run apps dir: %w", err)
+		}
 		// 记录数据目录是否在本次安装前已存在：卸载默认保留数据，重装失败回滚时不得删除既有数据。
 		_, statErr := os.Stat(dataPath)
 		dataExisted := statErr == nil
 		if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
 			return AppView{}, fmt.Errorf("stat data dir: %w", statErr)
 		}
-		if err := os.MkdirAll(dataPath, 0o700); err != nil {
+		if err := ensureDir(dataPath, 0o700); err != nil {
 			return AppView{}, fmt.Errorf("create data dir: %w", err)
 		}
 		dataCreated = !dataExisted
-		// MkdirAll 对已存在目录不调整权限，显式收紧到 0700。
-		if err := os.Chmod(dataPath, 0o700); err != nil {
-			return AppView{}, fmt.Errorf("chmod data dir: %w", err)
-		}
-		if err := os.MkdirAll(configPath, 0o700); err != nil {
+		if err := ensureDir(configPath, 0o700); err != nil {
 			return AppView{}, fmt.Errorf("create config dir: %w", err)
 		}
-		if err := os.MkdirAll(runPath, 0o755); err != nil {
+		if err := ensureDir(runPath, 0o755); err != nil {
 			return AppView{}, fmt.Errorf("create run dir: %w", err)
 		}
 		runCreated = true
@@ -388,11 +464,11 @@ func renderUnit(manifest Manifest, installDir, dataPath, configPath, socketPath,
 		return "", ErrNoService
 	}
 	replacements := map[string]string{
-		"${OSDIR_APP_ID}":         manifest.ID,
-		"${OSDIR_APP_PORT}":       portStr,
-		"${OSDIR_APP_SOCKET}":     socketPath,
-		"${OSDIR_APP_DATA_DIR}":   dataPath,
-		"${OSDIR_APP_CONFIG_DIR}": configPath,
+		"${FFOS_APP_ID}":         manifest.ID,
+		"${FFOS_APP_PORT}":       portStr,
+		"${FFOS_APP_SOCKET}":     socketPath,
+		"${FFOS_APP_DATA_DIR}":   dataPath,
+		"${FFOS_APP_CONFIG_DIR}": configPath,
 	}
 	args := make([]string, 0, len(manifest.Service.Command))
 	for i, arg := range manifest.Service.Command {
@@ -407,7 +483,7 @@ func renderUnit(manifest Manifest, installDir, dataPath, configPath, socketPath,
 	}
 	var b strings.Builder
 	b.WriteString("[Unit]\n")
-	b.WriteString("Description=osdir app " + manifest.ID + "\n")
+	b.WriteString("Description=ffos app " + manifest.ID + "\n")
 	b.WriteString("After=network.target\n\n")
 	b.WriteString("[Service]\n")
 	b.WriteString("User=" + username + "\n")
@@ -417,11 +493,11 @@ func renderUnit(manifest Manifest, installDir, dataPath, configPath, socketPath,
 		escapedArgs = append(escapedArgs, systemdEscapeValue(arg))
 	}
 	b.WriteString("ExecStart=" + strings.Join(escapedArgs, " ") + "\n")
-	b.WriteString("Environment=OSDIR_APP_ID=" + systemdEscapeValue(manifest.ID) + "\n")
-	b.WriteString("Environment=OSDIR_APP_PORT=" + systemdEscapeValue(portStr) + "\n")
-	b.WriteString("Environment=OSDIR_APP_SOCKET=" + systemdEscapeValue(socketPath) + "\n")
-	b.WriteString("Environment=OSDIR_APP_DATA_DIR=" + systemdEscapeValue(dataPath) + "\n")
-	b.WriteString("Environment=OSDIR_APP_CONFIG_DIR=" + systemdEscapeValue(configPath) + "\n")
+	b.WriteString("Environment=FFOS_APP_ID=" + systemdEscapeValue(manifest.ID) + "\n")
+	b.WriteString("Environment=FFOS_APP_PORT=" + systemdEscapeValue(portStr) + "\n")
+	b.WriteString("Environment=FFOS_APP_SOCKET=" + systemdEscapeValue(socketPath) + "\n")
+	b.WriteString("Environment=FFOS_APP_DATA_DIR=" + systemdEscapeValue(dataPath) + "\n")
+	b.WriteString("Environment=FFOS_APP_CONFIG_DIR=" + systemdEscapeValue(configPath) + "\n")
 	b.WriteString("Restart=on-failure\n\n")
 	b.WriteString("[Install]\n")
 	b.WriteString("WantedBy=multi-user.target\n")

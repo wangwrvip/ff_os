@@ -66,7 +66,7 @@ func TestLoadTOML(t *testing.T) {
 // TestTLSPairRequired 验证 tls_cert 与 tls_key 必须成对出现。
 func TestTLSPairRequired(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
-	if err := os.WriteFile(path, []byte("tls_cert = \"/etc/osdir/cert.pem\"\n"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte("tls_cert = \"/etc/ffos/cert.pem\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Load(path); err == nil {

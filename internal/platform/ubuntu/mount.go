@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"osdir/internal/platform"
+	"ffos/internal/platform"
 )
 
 // Mount 校验设备路径与挂载点后执行 mount（禁止 shell，直接 argv）。

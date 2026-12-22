@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "description": "带 Go 后端服务的示例应用，演示 Unix socket 上游与身份头。",
   "icon": "icon.svg",
-  "publisher": "osdir-examples",
+  "publisher": "ffos-examples",
   "trust": "trusted",
   "entry": { "type": "iframe", "path": "/" },
   "service": {

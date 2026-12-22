@@ -15,8 +15,10 @@ export interface WindowState {
   kind: 'native' | 'iframe'
   /** 标题栏显示标题，可被应用通过 Host Bridge 修改。 */
   title: string
-  /** 标题栏/任务栏图标字符。 */
+  /** 标题栏/任务栏图标字符（无 iconUrl 时显示）。 */
   icon: string
+  /** 已安装应用图标图片地址（可选）。 */
+  iconUrl?: string
   /** iframe 应用地址（native 窗口为空）。 */
   url?: string
   /** 窗口左上角 x 坐标（像素）。 */
@@ -85,6 +87,7 @@ export const useWindowStore = defineStore('windows', {
         kind: app.kind,
         title: extra?.title ?? app.title,
         icon: app.icon,
+        iconUrl: app.iconUrl,
         url: extra?.url ?? app.url,
         x: Math.max(0, Math.round((viewportWidth - width) / 2) + offset),
         y: Math.max(0, Math.round((viewportHeight - height) / 2) + offset),
@@ -148,7 +151,7 @@ export const useWindowStore = defineStore('windows', {
       win.width = Math.max(MIN_WINDOW_WIDTH, Math.round(width))
       win.height = Math.max(MIN_WINDOW_HEIGHT, Math.round(height))
     },
-    /** 修改窗口标题（由 Host Bridge 的 osdir:window.setTitle 触发）。 */
+    /** 修改窗口标题（由 Host Bridge 的 ffos:window.setTitle 触发）。 */
     setTitle(id: string, title: string): void {
       const win = this.windows.find((item) => item.id === id)
       if (!win) return
