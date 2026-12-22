@@ -1,0 +1,322 @@
+#!/usr/bin/env bash
+# osdir 端到端集成冒烟脚本。
+# 在 Ubuntu 22.04/24.04 上运行：构建或使用 build/osdir，启动临时服务实例，
+# 覆盖初始化、用户/文件、设备/监控、示例应用安装与统一网关；
+# 具备 root + systemd 时额外覆盖服务应用生命周期、systemd 单元与 loop 挂载，否则输出 SKIP。
+# 任何失败以非 0 退出；全部通过时输出 OSDIR_SMOKE_OK。
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+BIN="${OSDIR_BIN:-$ROOT/build/osdir}"
+ADDR="${OSDIR_TEST_ADDR:-127.0.0.1:18080}"
+BASE="http://$ADDR"
+TMP="$(mktemp -d)"
+COOKIE="$TMP/cookies.txt"
+CSRF=""
+HTTP_CODE=""
+PID=""
+LOOPDEV=""
+MNTDIR=""
+
+log() { printf '[integration] %s\n' "$*"; }
+skip() { printf '[integration] SKIP: %s\n' "$*"; }
+fail() { printf '[integration] FAIL: %s\n' "$*" >&2; exit 1; }
+
+cleanup() {
+  if [ -n "$LOOPDEV" ]; then
+    if [ -n "$MNTDIR" ]; then umount "$MNTDIR" 2>/dev/null || true; rmdir "$MNTDIR" 2>/dev/null || true; fi
+    losetup -d "$LOOPDEV" 2>/dev/null || true
+  fi
+  if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then
+    kill "$PID" 2>/dev/null || true
+    wait "$PID" 2>/dev/null || true
+  fi
+  rm -rf "$TMP"
+}
+trap cleanup EXIT
+
+json_path() {
+  # 从 stdin 读取 JSON，按点分路径取值并打印（不存在打印空串）。
+  python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+for key in sys.argv[1].split("."):
+    if isinstance(d, list):
+        d = d[int(key)]
+    else:
+        d = d.get(key)
+    if d is None:
+        break
+print("" if d is None else d)
+' "$1"
+}
+
+req() {
+  # req <METHOD> <PATH> <JSON_BODY|""> [额外 curl 参数...]；结果写入 $TMP/body，状态码写入 HTTP_CODE。
+  local method="$1" path="$2" body="${3-}"
+  shift 3 || true
+  local args=(-sS -b "$COOKIE" -c "$COOKIE" -o "$TMP/body" -w '%{http_code}' -X "$method" "$BASE$path")
+  if [ -n "$body" ]; then
+    args+=(-H 'Content-Type: application/json' --data "$body")
+  fi
+  if [ "$method" != "GET" ] && [ -n "$CSRF" ]; then
+    args+=(-H "X-CSRF-Token: $CSRF" -H "Origin: $BASE")
+  fi
+  HTTP_CODE="$(curl "${args[@]}" "$@")"
+}
+
+expect() {
+  local want="$1" what="$2"
+  if [ "$HTTP_CODE" != "$want" ]; then
+    fail "$what: HTTP $HTTP_CODE (want $want) body=$(cat "$TMP/body" 2>/dev/null || true)"
+  fi
+}
+
+# 判断是否具备 root + systemd 运行环境（决定是否执行服务应用/单元/挂载相关检查）。
+FULL=0
+if [ "$(id -u)" -eq 0 ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+  FULL=1
+fi
+
+# 准备二进制与配置。
+if [ ! -x "$BIN" ]; then
+  log "未找到 $BIN，执行 make build"
+  make -C "$ROOT" build
+fi
+
+cat > "$TMP/config.toml" <<CONF
+listen_addr = "$ADDR"
+data_dir = "$TMP/data"
+log_level = "info"
+CONF
+mkdir -p "$TMP/data"
+
+if [ "$FULL" -eq 0 ]; then
+  # 非 root：应用目录/运行目录/单元目录重定向到临时目录，仅测试静态应用。
+  mkdir -p "$TMP/apps" "$TMP/run" "$TMP/units"
+  export OSDIR_APPS_DIR="$TMP/apps"
+  export OSDIR_RUN_DIR="$TMP/run"
+  export OSDIR_UNIT_DIR="$TMP/units"
+  skip "root + systemd 环境不可用：服务应用安装/启停、systemd 单元与 loop 挂载将被跳过"
+fi
+
+log "启动 osdir：$BIN serve --config $TMP/config.toml"
+"$BIN" serve --config "$TMP/config.toml" > "$TMP/server.log" 2>&1 &
+PID=$!
+
+READY=0
+for _ in $(seq 1 100); do
+  code="$(curl -sS -o "$TMP/status" -w '%{http_code}' "$BASE/api/v1/setup/status" 2>/dev/null || true)"
+  if [ "$code" = "200" ]; then READY=1; break; fi
+  if ! kill -0 "$PID" 2>/dev/null; then
+    cat "$TMP/server.log" >&2 || true
+    fail "osdir 进程提前退出"
+  fi
+  sleep 0.1
+done
+[ "$READY" -eq 1 ] || { cat "$TMP/server.log" >&2 || true; fail "osdir 未在预期时间内就绪"; }
+
+# 1) 初始化状态与创建管理员。
+req GET /api/v1/setup/status ""
+expect 200 "setup status"
+[ "$(json_path needsSetup < "$TMP/body")" = "True" ] || fail "初始 needsSetup 应为 true"
+
+[ -f "$TMP/data/setup-token" ] || fail "缺少 setup-token 文件"
+TOKEN="$(cat "$TMP/data/setup-token")"
+SETUP_BODY="$(python3 -c 'import json,sys; print(json.dumps({"token":sys.argv[1],"username":"admin","password":"password123"}))' "$TOKEN")"
+req POST /api/v1/setup "$SETUP_BODY"
+expect 200 "setup admin"
+CSRF="$(json_path csrfToken < "$TMP/body")"
+[ -n "$CSRF" ] || fail "setup 响应缺少 csrfToken"
+[ -f "$TMP/data/setup-token" ] && fail "初始化完成后 setup-token 应被删除"
+
+req GET /api/v1/setup/status ""
+expect 200 "setup status after setup"
+[ "$(json_path needsSetup < "$TMP/body")" = "False" ] || fail "初始化后 needsSetup 应为 false"
+log "初始化与管理员会话 OK"
+
+# 2) 创建普通用户与文件根，验证上传/列表/下载（含 Range）/删除。
+req POST /api/v1/users '{"username":"alice","password":"password123","role":"user"}'
+expect 201 "create user alice"
+ALICE_ID="$(json_path user.id < "$TMP/body")"
+[ -n "$ALICE_ID" ] || fail "创建用户响应缺少 id"
+
+mkdir -p "$TMP/root"
+ROOT_DIR="$TMP/root"
+ROOT_BODY="$(python3 -c 'import json,sys; print(json.dumps({"name":"smoke-root","path":sys.argv[1]}))' "$ROOT_DIR")"
+req POST /api/v1/file-roots "$ROOT_BODY"
+expect 201 "create file root"
+RID="$(json_path id < "$TMP/body")"
+[ -n "$RID" ] || fail "创建文件根响应缺少 id"
+
+req PUT "/api/v1/users/$ALICE_ID/file-roots" "{\"roots\":[{\"rootId\":$RID,\"access\":\"rw\"}]}"
+expect 204 "grant file root to alice"
+
+printf 'hello osdir range test\n' > "$TMP/upload.txt"
+HTTP_CODE="$(curl -sS -b "$COOKIE" -c "$COOKIE" -o "$TMP/body" -w '%{http_code}' -X POST \
+  -H "X-CSRF-Token: $CSRF" -H "Origin: $BASE" \
+  -F "file=@$TMP/upload.txt;filename=hello.txt" \
+  "$BASE/api/v1/files/upload?rootId=$RID&path=")"
+expect 204 "upload file"
+
+req GET "/api/v1/files/list?rootId=$RID&path=" ""
+expect 200 "list files"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert any(i["name"]=="hello.txt" for i in d["items"]), d' "$TMP/body" || fail "列表缺少 hello.txt"
+
+HTTP_CODE="$(curl -sS -b "$COOKIE" -o "$TMP/downloaded" -w '%{http_code}' "$BASE/api/v1/files/download?rootId=$RID&path=hello.txt")"
+expect 200 "download file"
+cmp -s "$TMP/upload.txt" "$TMP/downloaded" || fail "下载内容与上传不一致"
+
+HTTP_CODE="$(curl -sS -b "$COOKIE" -D "$TMP/headers" -o "$TMP/range" -w '%{http_code}' -H 'Range: bytes=0-4' "$BASE/api/v1/files/download?rootId=$RID&path=hello.txt")"
+expect 206 "download range"
+[ "$(cat "$TMP/range")" = "hello" ] || fail "Range 下载内容错误：$(cat "$TMP/range")"
+grep -qi '^content-range: bytes 0-4/' "$TMP/headers" || fail "缺少 Content-Range 响应头"
+
+req GET "/api/v1/files/list?rootId=$RID&path=..%2F..%2Fetc" ""
+expect 400 "path escape rejected"
+
+req POST /api/v1/files/delete "{\"rootId\":$RID,\"path\":\"hello.txt\",\"recursive\":false}"
+expect 204 "delete file"
+[ -e "$ROOT_DIR/hello.txt" ] && fail "删除后文件仍存在"
+log "文件上传/列表/下载（含 Range）/越界拒绝/删除 OK"
+
+# 3) 设备与监控只读接口。
+req GET /api/v1/device/info ""
+expect 200 "device info"
+[ -n "$(json_path hostname < "$TMP/body")" ] || fail "device info 缺少 hostname"
+req GET /api/v1/device/storage ""
+expect 200 "device storage"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert isinstance(d.get("devices"), list)' "$TMP/body" || fail "device storage 缺少 devices 列表"
+req GET /api/v1/device/sensors ""
+expect 200 "device sensors"
+req GET /api/v1/metrics/current ""
+expect 200 "metrics current"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d.get("memTotal",0) > 0 and "cpuUsage" in d, d' "$TMP/body" || fail "metrics current 字段不完整"
+log "设备信息与监控快照 OK"
+
+# 4) 静态示例应用：打包、安装、网关访问、卸载。
+scripts/pack-app.sh "$ROOT/examples/apps/static-hello" "$TMP/static-hello.opkg" >/dev/null
+HTTP_CODE="$(curl -sS -b "$COOKIE" -c "$COOKIE" -o "$TMP/body" -w '%{http_code}' -X POST \
+  -H "X-CSRF-Token: $CSRF" -H "Origin: $BASE" \
+  -F "package=@$TMP/static-hello.opkg" "$BASE/api/v1/apps/install")"
+expect 201 "install static-hello"
+[ "$(json_path app.id < "$TMP/body")" = "com.example.static-hello" ] || fail "静态应用 id 不符"
+
+HTTP_CODE="$(curl -sS -b "$COOKIE" -o "$TMP/page" -w '%{http_code}' "$BASE/apps/com.example.static-hello/")"
+expect 200 "static app gateway"
+grep -q '静态示例应用' "$TMP/page" || fail "静态应用页面内容不符"
+HTTP_CODE="$(curl -sS -o "$TMP/body" -w '%{http_code}' "$BASE/apps/com.example.static-hello/")"
+expect 401 "static app gateway requires login"
+
+req GET /api/v1/apps ""
+expect 200 "list apps"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); a=[x for x in d["apps"] if x["id"]=="com.example.static-hello"]; assert a and a[0]["status"]=="static", d' "$TMP/body" || fail "应用列表缺少静态应用或状态错误"
+
+req POST /api/v1/apps/com.example.static-hello/start ""
+expect 409 "static app start returns APP_NO_SERVICE"
+
+req DELETE "/api/v1/apps/com.example.static-hello?deleteData=false" ""
+expect 204 "uninstall static-hello"
+log "静态示例应用安装/网关/卸载 OK"
+
+# 5) 服务示例应用：构建并打包；完整环境安装并验证生命周期与网关身份头。
+SVC_SRC="$TMP/service-demo-src"
+cp -R "$ROOT/examples/apps/service-demo" "$SVC_SRC"
+mkdir -p "$SVC_SRC/bin"
+if [ -n "${OSDIR_SERVICE_SERVER_BIN:-}" ] && [ -x "${OSDIR_SERVICE_SERVER_BIN:-}" ]; then
+  cp "$OSDIR_SERVICE_SERVER_BIN" "$SVC_SRC/bin/server"
+elif [ -x "$ROOT/examples/apps/service-demo/bin/server" ]; then
+  cp "$ROOT/examples/apps/service-demo/bin/server" "$SVC_SRC/bin/server"
+elif command -v go >/dev/null 2>&1; then
+  # 在临时目录编译示例服务，避免在源码树中留下构建产物。
+  (cd "$ROOT" && CGO_ENABLED=0 go build -trimpath -o "$SVC_SRC/bin/server" ./examples/apps/service-demo/server)
+else
+  make -C "$ROOT" examples >/dev/null
+  cp "$ROOT/examples/apps/service-demo/bin/server" "$SVC_SRC/bin/server"
+fi
+scripts/pack-app.sh "$SVC_SRC" "$TMP/service-demo.opkg" >/dev/null
+
+if [ "$FULL" -eq 1 ]; then
+  HTTP_CODE="$(curl -sS -b "$COOKIE" -c "$COOKIE" -o "$TMP/body" -w '%{http_code}' -X POST \
+    -H "X-CSRF-Token: $CSRF" -H "Origin: $BASE" \
+    -F "package=@$TMP/service-demo.opkg" "$BASE/api/v1/apps/install")"
+  expect 201 "install service-demo"
+  [ "$(json_path app.id < "$TMP/body")" = "com.example.service-demo" ] || fail "服务应用 id 不符"
+
+  # 等待 systemd 拉起应用并监听 Unix socket，再经网关访问页面与 API。
+  SVC_OK=0
+  for _ in $(seq 1 80); do
+    code="$(curl -sS -b "$COOKIE" -o "$TMP/page" -w '%{http_code}' "$BASE/apps/com.example.service-demo/" 2>/dev/null || true)"
+    if [ "$code" = "200" ] && grep -q '服务端识别用户：admin' "$TMP/page"; then SVC_OK=1; break; fi
+    sleep 0.25
+  done
+  [ "$SVC_OK" -eq 1 ] || { cat "$TMP/server.log" >&2 || true; fail "服务应用网关页面未就绪或未注入 admin 用户"; }
+
+  HTTP_CODE="$(curl -sS -b "$COOKIE" -o "$TMP/body" -w '%{http_code}' -H 'X-Osdir-User: evil' "$BASE/apps/com.example.service-demo/api/hello")"
+  expect 200 "service app api/hello"
+  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d.get("app")=="service-demo" and d.get("user")=="admin", d' "$TMP/body" || fail "网关身份头错误或伪造头未被清洗"
+
+  [ -f /etc/systemd/system/osdir-app-com.example.service-demo.service ] || fail "缺少应用 systemd 单元"
+
+  req GET /api/v1/apps ""
+  expect 200 "list apps after service install"
+  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); a=[x for x in d["apps"] if x["id"]=="com.example.service-demo"]; assert a and a[0]["status"]=="running", d' "$TMP/body" || fail "服务应用状态应为 running"
+
+  req POST /api/v1/apps/com.example.service-demo/stop ""
+  expect 204 "stop service-demo"
+  sleep 0.5
+  req GET /api/v1/apps ""
+  expect 200 "list apps after stop"
+  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); a=[x for x in d["apps"] if x["id"]=="com.example.service-demo"]; assert a and a[0]["status"]=="stopped", d' "$TMP/body" || fail "停止后状态应为 stopped"
+
+  req POST /api/v1/apps/com.example.service-demo/start ""
+  expect 204 "start service-demo"
+  req POST /api/v1/apps/com.example.service-demo/restart ""
+  expect 204 "restart service-demo"
+  req GET /api/v1/apps/com.example.service-demo/logs?lines=20 ""
+  expect 200 "service-demo logs"
+
+  req DELETE "/api/v1/apps/com.example.service-demo?deleteData=false" ""
+  expect 204 "uninstall service-demo"
+  [ -f /etc/systemd/system/osdir-app-com.example.service-demo.service ] && fail "卸载后 systemd 单元仍存在"
+  [ -d "/opt/osdir/apps/com.example.service-demo" ] && fail "卸载后安装目录仍存在"
+  log "服务示例应用安装/网关/身份头清洗/启停重启/日志/卸载 OK"
+else
+  skip "跳过服务应用安装与生命周期（非 root 或 systemd 不可用）；已验证打包：$TMP/service-demo.opkg"
+fi
+
+# 6) root + systemd：osdir.service 单元语法与 loop 挂载/卸载。
+if [ "$FULL" -eq 1 ]; then
+  if command -v systemd-analyze >/dev/null 2>&1 && [ -x /usr/bin/osdir ]; then
+    cp "$ROOT/deploy/osdir.service.example" "$TMP/osdir.service"
+    systemd-analyze verify "$TMP/osdir.service" || fail "osdir.service 单元语法校验失败"
+    log "osdir.service 单元语法 OK"
+  else
+    skip "跳过 osdir.service 语法校验（需要 systemd-analyze 且 /usr/bin/osdir 存在）"
+  fi
+
+  if command -v losetup >/dev/null 2>&1 && command -v mkfs.ext4 >/dev/null 2>&1 && [ -e /dev/loop-control ] && [ -d /mnt ]; then
+    truncate -s 16M "$TMP/loop.img"
+    mkfs.ext4 -q -F "$TMP/loop.img"
+    LOOPDEV="$(losetup -f --show "$TMP/loop.img")"
+    MNTDIR="/mnt/osdir-smoke-$$"
+    mkdir -p "$MNTDIR"
+    req POST /api/v1/device/storage/mount "{\"device\":\"$LOOPDEV\",\"mountpoint\":\"$MNTDIR\"}"
+    expect 204 "mount loop device"
+    req GET /api/v1/device/storage ""
+    expect 200 "storage after mount"
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert any(x.get("mountpoint")==sys.argv[2] for x in d["devices"]), d' "$TMP/body" "$MNTDIR" || fail "挂载后设备列表未出现挂载点"
+    req POST /api/v1/device/storage/unmount "{\"mountpoint\":\"$MNTDIR\"}"
+    expect 204 "unmount loop device"
+    rmdir "$MNTDIR"
+    MNTDIR=""
+    losetup -d "$LOOPDEV"
+    LOOPDEV=""
+    log "loop 设备挂载/卸载 OK"
+  else
+    skip "跳过 loop 挂载（缺少 losetup/mkfs.ext4 或 /dev/loop-control）"
+  fi
+fi
+
+log "全部集成检查通过"
+echo "OSDIR_SMOKE_OK"
