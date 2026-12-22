@@ -1,0 +1,57 @@
+$ (cd apps/ssh-terminal && make build && make pack)
+mkdir -p bin
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/ssh-terminal ./server
+mkdir -p bin
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/ssh-terminal ./server
+mkdir -p dist
+./scripts/pack-app.sh . dist/com.example.ssh-terminal.opkg
+已生成应用包：dist/com.example.ssh-terminal.opkg
+
+$ file apps/ssh-terminal/bin/ssh-terminal
+apps/ssh-terminal/bin/ssh-terminal: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, BuildID[sha1]=edb125d06ada678a9ed1728d79d7d2d58abfd162, stripped
+
+$ (cd apps/ssh-terminal && ../../build/ffos-app validate .)
+校验通过：com.example.ssh-terminal@1.0.0（service）
+
+$ tar -tzf apps/ssh-terminal/dist/com.example.ssh-terminal.opkg
+bin/
+bin/ssh-terminal
+.gitignore
+go.mod
+go.sum
+icon.svg
+Makefile
+manifest.json
+README.md
+scripts/
+scripts/pack-app.sh
+server/
+server/app.go
+server/app_test.go
+server/hostkey.go
+server/main.go
+server/protocol.go
+server/session.go
+server/sshserver_test.go
+ui/
+ui/app.js
+ui/app_test.mjs
+ui/index.html
+ui/vendor/
+ui/vendor/addon-fit.js
+ui/vendor/LICENSE.addon-fit
+ui/vendor/LICENSE.xterm
+ui/vendor/xterm.css
+ui/vendor/xterm.js
+
+$ ls -lh apps/ssh-terminal/bin/ssh-terminal apps/ssh-terminal/dist/com.example.ssh-terminal.opkg
+-rwxr-xr-x 1 wangwenrong root 6.6M Dec 22 09:07 apps/ssh-terminal/bin/ssh-terminal
+-rw------- 1 wangwenrong root 2.9M Dec 22 09:07 apps/ssh-terminal/dist/com.example.ssh-terminal.opkg
+
+--- service smoke ---
+GET / -> 200
+GET /vendor/xterm.js -> 200
+GET /ws (no identity headers) -> 401
+{"error":{"code":"UNAUTHORIZED","message":"missing or invalid identity"}}
+
+2026/12/22 09:07:59 ssh-terminal listening on 127.0.0.1:18131

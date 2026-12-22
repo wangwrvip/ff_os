@@ -1,0 +1,6 @@
+$ start ssh-terminal (idle)
+pid=1268600
+1268600  7424 1230856 ./apps/ssh-terminal/bin/ssh-terminal
+VmSize:	 1230856 kB
+VmRSS:	    7424 kB
+done

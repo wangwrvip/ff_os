@@ -1,0 +1,35 @@
+$ go test -v ./internal/apps -run TestInstallServiceAppDirPermissions
+=== RUN   TestInstallServiceApp
+--- PASS: TestInstallServiceApp (0.03s)
+=== RUN   TestInstallServiceAppDirPermissions
+--- PASS: TestInstallServiceAppDirPermissions (0.02s)
+=== RUN   TestInstallRollbackOnLifecycleFailure
+--- PASS: TestInstallRollbackOnLifecycleFailure (0.01s)
+=== RUN   TestInstallRollbackKeepsExistingData
+--- PASS: TestInstallRollbackKeepsExistingData (0.01s)
+PASS
+ok  	ffos/internal/apps	0.076s
+
+$ make test
+CGO_ENABLED=0 go test ./...
+?   	ffos/cmd/ffos	[no test files]
+ok  	ffos/cmd/ffos-app	0.057s
+?   	ffos/examples/apps/service-demo/server	[no test files]
+ok  	ffos/internal/appdev	1.220s
+ok  	ffos/internal/apps	0.212s
+ok  	ffos/internal/audit	(cached)
+ok  	ffos/internal/auth	(cached)
+ok  	ffos/internal/config	(cached)
+ok  	ffos/internal/files	(cached)
+ok  	ffos/internal/gateway	0.172s
+ok  	ffos/internal/httpapi	2.684s
+ok  	ffos/internal/metrics	(cached)
+?   	ffos/internal/platform	[no test files]
+ok  	ffos/internal/platform/ubuntu	(cached)
+ok  	ffos/internal/store	(cached)
+?   	ffos/web	[no test files]
+
+$ go vet ./...
+
+$ gofmt -l internal cmd
+done

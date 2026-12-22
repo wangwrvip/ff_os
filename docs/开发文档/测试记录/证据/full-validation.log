@@ -1,27 +1,27 @@
 === make test ===
 CGO_ENABLED=0 go test ./...
-?   	osdir/cmd/osdir	[no test files]
-?   	osdir/examples/apps/service-demo/server	[no test files]
-ok  	osdir/internal/apps	0.184s
-ok  	osdir/internal/audit	(cached)
-ok  	osdir/internal/auth	(cached)
-ok  	osdir/internal/config	(cached)
-ok  	osdir/internal/files	0.149s
-ok  	osdir/internal/gateway	0.211s
-ok  	osdir/internal/httpapi	2.660s
-ok  	osdir/internal/metrics	0.072s
-?   	osdir/internal/platform	[no test files]
-ok  	osdir/internal/platform/ubuntu	(cached)
-ok  	osdir/internal/store	(cached)
-?   	osdir/web	[no test files]
+?   	ffos/cmd/ffos	[no test files]
+?   	ffos/examples/apps/service-demo/server	[no test files]
+ok  	ffos/internal/apps	0.184s
+ok  	ffos/internal/audit	(cached)
+ok  	ffos/internal/auth	(cached)
+ok  	ffos/internal/config	(cached)
+ok  	ffos/internal/files	0.149s
+ok  	ffos/internal/gateway	0.211s
+ok  	ffos/internal/httpapi	2.660s
+ok  	ffos/internal/metrics	0.072s
+?   	ffos/internal/platform	[no test files]
+ok  	ffos/internal/platform/ubuntu	(cached)
+ok  	ffos/internal/store	(cached)
+?   	ffos/web	[no test files]
 === make web-test ===
 npm --prefix web test
 
-> osdir-web@0.1.0 test
+> ffos-web@0.1.0 test
 > vitest run
 
 
- RUN  v1.6.1 /home/wangwenrong/work/wangwrtest/osdir/web
+ RUN  v1.6.1 /home/wangwenrong/work/wangwrtest/ffos/web
 
  ✓ src/api/ws.test.ts  (2 tests) 14ms
  ✓ src/api/client.test.ts  (2 tests) 27ms
@@ -47,7 +47,7 @@ npm --prefix web test
 === make build ===
 npm --prefix web run build
 
-> osdir-web@0.1.0 build
+> ffos-web@0.1.0 build
 > vue-tsc --noEmit && vite build
 
 vite v5.4.21 building for production...
@@ -59,11 +59,11 @@ dist/index.html                   0.39 kB │ gzip:  0.27 kB
 dist/assets/index-Bh0_OZvO.css   23.36 kB │ gzip:  4.32 kB
 dist/assets/index-7p2oVaQI.js   226.71 kB │ gzip: 86.42 kB
 ✓ built in 1.55s
-CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=dev" -o build/osdir ./cmd/osdir
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=dev" -o build/ffos ./cmd/ffos
 === make build-linux-amd64 ===
 npm --prefix web run build
 
-> osdir-web@0.1.0 build
+> ffos-web@0.1.0 build
 > vue-tsc --noEmit && vite build
 
 vite v5.4.21 building for production...
@@ -75,11 +75,11 @@ dist/index.html                   0.39 kB │ gzip:  0.27 kB
 dist/assets/index-Bh0_OZvO.css   23.36 kB │ gzip:  4.32 kB
 dist/assets/index-7p2oVaQI.js   226.71 kB │ gzip: 86.42 kB
 ✓ built in 1.52s
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.version=dev" -o build/osdir-linux-amd64 ./cmd/osdir
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.version=dev" -o build/ffos-linux-amd64 ./cmd/ffos
 === make build-linux-arm64 ===
 npm --prefix web run build
 
-> osdir-web@0.1.0 build
+> ffos-web@0.1.0 build
 > vue-tsc --noEmit && vite build
 
 vite v5.4.21 building for production...
@@ -91,7 +91,7 @@ dist/index.html                   0.39 kB │ gzip:  0.27 kB
 dist/assets/index-Bh0_OZvO.css   23.36 kB │ gzip:  4.32 kB
 dist/assets/index-7p2oVaQI.js   226.71 kB │ gzip: 86.42 kB
 ✓ built in 1.54s
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.version=dev" -o build/osdir-linux-arm64 ./cmd/osdir
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.version=dev" -o build/ffos-linux-arm64 ./cmd/ffos
 === make examples ===
 mkdir -p examples/apps/service-demo/bin
 CGO_ENABLED=0 go build -trimpath -o examples/apps/service-demo/bin/server ./examples/apps/service-demo/server
@@ -103,14 +103,14 @@ CGO_ENABLED=0 go build -trimpath -o examples/apps/service-demo/bin/server ./exam
 pack_app_test: PASS
 === integration ===
 [integration] SKIP: root + systemd 环境不可用：服务应用安装/启停、systemd 单元与 loop 挂载将被跳过
-[integration] 启动 osdir：/home/wangwenrong/work/wangwrtest/osdir/build/osdir serve --config /tmp/tmp.6niQR11CfD/config.toml
+[integration] 启动 ffos：/home/wangwenrong/work/wangwrtest/ffos/build/ffos serve --config /tmp/tmp.6niQR11CfD/config.toml
 [integration] 初始化与管理员会话 OK
 [integration] 文件上传/列表/下载（含 Range）/越界拒绝/删除 OK
 [integration] 设备信息与监控快照 OK
 [integration] 静态示例应用安装/网关/卸载 OK
 [integration] SKIP: 跳过服务应用安装与生命周期（非 root 或 systemd 不可用）；已验证打包：/tmp/tmp.6niQR11CfD/service-demo.opkg
 [integration] 全部集成检查通过
-OSDIR_SMOKE_OK
+FFOS_SMOKE_OK
 === measure ===
 项目         实测                   预算           结论
 二进制大小 11.72 MB (12284088 B)    <= 40 MB         PASS

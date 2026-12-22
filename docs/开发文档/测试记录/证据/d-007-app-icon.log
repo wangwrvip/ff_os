@@ -1,0 +1,57 @@
+$ go test -v ./internal/apps ./internal/httpapi -run "TestIconPathAccessAndSafety|TestAppIconEndpoint"
+=== RUN   TestIconPathAccessAndSafety
+--- PASS: TestIconPathAccessAndSafety (0.03s)
+PASS
+ok  	ffos/internal/apps	0.032s
+=== RUN   TestAppIconEndpoint
+--- PASS: TestAppIconEndpoint (0.12s)
+PASS
+ok  	ffos/internal/httpapi	0.123s
+
+$ make test
+CGO_ENABLED=0 go test ./...
+?   	ffos/cmd/ffos	[no test files]
+ok  	ffos/cmd/ffos-app	0.004s
+?   	ffos/examples/apps/service-demo/server	[no test files]
+ok  	ffos/internal/appdev	1.255s
+ok  	ffos/internal/apps	0.203s
+ok  	ffos/internal/audit	(cached)
+ok  	ffos/internal/auth	(cached)
+ok  	ffos/internal/config	(cached)
+ok  	ffos/internal/files	(cached)
+ok  	ffos/internal/gateway	0.198s
+ok  	ffos/internal/httpapi	2.985s
+ok  	ffos/internal/metrics	(cached)
+?   	ffos/internal/platform	[no test files]
+ok  	ffos/internal/platform/ubuntu	(cached)
+ok  	ffos/internal/store	(cached)
+?   	ffos/web	[no test files]
+
+$ go vet ./...
+
+$ gofmt -l internal cmd
+done
+
+$ make web-test
+ ✓ src/views/SettingsView.test.ts  (9 tests) 414ms
+ ✓ src/views/FilesView.test.ts  (8 tests) 347ms
+ ✓ src/views/DeviceView.test.ts  (7 tests) 421ms
+ ✓ src/views/AppsView.test.ts  (7 tests) 272ms
+ ✓ src/views/MetricsView.test.ts  (4 tests) 158ms
+ ✓ src/shell/DesktopShell.test.ts  (5 tests) 234ms
+
+ Test Files  15 passed (15)
+      Tests  70 passed (70)
+   Start at  09:38:21
+   Duration  2.98s (transform 4.93s, setup 484ms, collect 10.58s, tests 2.08s, environment 12.43s, prepare 3.03s)
+
+
+$ make build
+✓ 92 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.39 kB │ gzip:  0.27 kB
+dist/assets/index-C3eATtRG.css   23.60 kB │ gzip:  4.37 kB
+dist/assets/index-CD6kKAg9.js   227.24 kB │ gzip: 86.58 kB
+✓ built in 1.52s
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=dev" -o build/ffos ./cmd/ffos

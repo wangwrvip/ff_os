@@ -1,26 +1,26 @@
 $ make test
 CGO_ENABLED=0 go test ./...
-?   	osdir/cmd/osdir	[no test files]
-ok  	osdir/cmd/osdir-app	0.004s
-?   	osdir/examples/apps/service-demo/server	[no test files]
-ok  	osdir/internal/appdev	1.036s
-ok  	osdir/internal/apps	(cached)
-ok  	osdir/internal/audit	(cached)
-ok  	osdir/internal/auth	(cached)
-ok  	osdir/internal/config	(cached)
-ok  	osdir/internal/files	(cached)
-ok  	osdir/internal/gateway	(cached)
-ok  	osdir/internal/httpapi	(cached)
-ok  	osdir/internal/metrics	(cached)
-?   	osdir/internal/platform	[no test files]
-ok  	osdir/internal/platform/ubuntu	(cached)
-ok  	osdir/internal/store	(cached)
-?   	osdir/web	[no test files]
+?   	ffos/cmd/ffos	[no test files]
+ok  	ffos/cmd/ffos-app	0.004s
+?   	ffos/examples/apps/service-demo/server	[no test files]
+ok  	ffos/internal/appdev	1.036s
+ok  	ffos/internal/apps	(cached)
+ok  	ffos/internal/audit	(cached)
+ok  	ffos/internal/auth	(cached)
+ok  	ffos/internal/config	(cached)
+ok  	ffos/internal/files	(cached)
+ok  	ffos/internal/gateway	(cached)
+ok  	ffos/internal/httpapi	(cached)
+ok  	ffos/internal/metrics	(cached)
+?   	ffos/internal/platform	[no test files]
+ok  	ffos/internal/platform/ubuntu	(cached)
+ok  	ffos/internal/store	(cached)
+?   	ffos/web	[no test files]
 make_test_rc=0
 
-$ make osdir-app
-CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=dev" -o build/osdir-app ./cmd/osdir-app
-make_osdir_app_rc=0
+$ make ffos-app
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=dev" -o build/ffos-app ./cmd/ffos-app
+make_ffos_app_rc=0
 
 $ go vet ./...
 vet_rc=0
@@ -31,7 +31,7 @@ gofmt_done
 $ make web-test
 
 
- RUN  v1.6.1 /home/wangwenrong/work/wangwrtest/osdir/web
+ RUN  v1.6.1 /home/wangwenrong/work/wangwrtest/ffos/web
 
  ✓ src/api/ws.test.ts  (2 tests) 19ms
  ✓ src/api/client.test.ts  (2 tests) 11ms

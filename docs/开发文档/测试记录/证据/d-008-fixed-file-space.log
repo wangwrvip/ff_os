@@ -1,0 +1,109 @@
+== D-008 fixed file space validation ==
+2026-12-22T09:58:23+08:00
+== make test ==
+CGO_ENABLED=0 go test ./...
+?   	ffos/cmd/ffos	[no test files]
+ok  	ffos/cmd/ffos-app	(cached)
+?   	ffos/examples/apps/service-demo/server	[no test files]
+ok  	ffos/internal/appdev	1.150s
+ok  	ffos/internal/apps	(cached)
+ok  	ffos/internal/audit	(cached)
+ok  	ffos/internal/auth	(cached)
+ok  	ffos/internal/config	(cached)
+ok  	ffos/internal/files	0.136s
+ok  	ffos/internal/gateway	0.159s
+ok  	ffos/internal/httpapi	2.759s
+ok  	ffos/internal/metrics	(cached)
+?   	ffos/internal/platform	[no test files]
+ok  	ffos/internal/platform/ubuntu	(cached)
+ok  	ffos/internal/store	(cached)
+?   	ffos/web	[no test files]
+== go vet ==
+== gofmt ==
+gofmt clean
+== make web-test ==
+npm --prefix web test
+
+> ffos-web@0.1.0 test
+> vitest run
+
+
+ RUN  v1.6.1 /home/wangwenrong/work/wangwrtest/ffos/web
+
+ ✓ src/api/ws.test.ts  (2 tests) 15ms
+ ✓ src/api/client.test.ts  (2 tests) 11ms
+ ✓ src/stores/apps.test.ts  (6 tests) 17ms
+ ✓ src/stores/metrics.test.ts  (3 tests) 12ms
+ ✓ src/stores/auth.test.ts  (3 tests) 16ms
+ ✓ src/wm/protocol.test.ts  (5 tests) 20ms
+ ✓ src/wm/windowStore.test.ts  (7 tests) 21ms
+ ✓ src/views/LoginView.test.ts  (1 test) 98ms
+ ✓ src/views/SettingsView.test.ts  (9 tests) 355ms
+ ✓ src/views/FilesView.test.ts  (9 tests) 297ms
+ ✓ src/views/DeviceView.test.ts  (7 tests) 339ms
+ ✓ src/views/AppsView.test.ts  (7 tests) 272ms
+ ✓ src/views/MetricsView.test.ts  (4 tests) 128ms
+ ✓ src/apps/registry.test.ts  (1 test) 5ms
+ ✓ src/shell/DesktopShell.test.ts  (5 tests) 255ms
+
+ Test Files  15 passed (15)
+      Tests  71 passed (71)
+   Start at  09:58:28
+   Duration  2.91s (transform 3.91s, setup 647ms, collect 9.66s, tests 1.86s, environment 12.43s, prepare 3.09s)
+
+== make build ==
+npm --prefix web run build
+
+> ffos-web@0.1.0 build
+> vue-tsc --noEmit && vite build
+
+vite v5.4.21 building for production...
+transforming...
+✓ 92 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.39 kB │ gzip:  0.27 kB
+dist/assets/index-DfHgVHJv.css   23.60 kB │ gzip:  4.37 kB
+dist/assets/index-DUMqs_ZX.js   224.53 kB │ gzip: 86.07 kB
+✓ built in 1.58s
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=dev" -o build/ffos ./cmd/ffos
+== integration ==
+[integration] SKIP: root + systemd 环境不可用：服务应用安装/启停、systemd 单元与 loop 挂载将被跳过
+[integration] 启动 ffos：/home/wangwenrong/work/wangwrtest/ffos/build/ffos serve --config /tmp/tmp.MGXxTxswIm/config.toml
+[integration] 初始化与管理员会话 OK
+[integration] 文件上传/列表/下载（含 Range）/越界拒绝/删除 OK
+[integration] 设备信息与监控快照 OK
+[integration] 静态示例应用安装/网关/卸载 OK
+[integration] SKIP: 跳过服务应用安装与生命周期（非 root 或 systemd 不可用）；已验证打包：/tmp/tmp.MGXxTxswIm/service-demo.opkg
+[integration] 全部集成检查通过
+FFOS_SMOKE_OK
+== done ==
+2026-12-22T09:58:38+08:00
+
+== post-cleanup rebuild & integration ==
+2026-12-22T10:00:20+08:00
+npm --prefix web run build
+
+> ffos-web@0.1.0 build
+> vue-tsc --noEmit && vite build
+
+vite v5.4.21 building for production...
+transforming...
+✓ 92 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.39 kB │ gzip:  0.27 kB
+dist/assets/index-DfHgVHJv.css   23.60 kB │ gzip:  4.37 kB
+dist/assets/index-DUMqs_ZX.js   224.53 kB │ gzip: 86.07 kB
+✓ built in 1.50s
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=dev" -o build/ffos ./cmd/ffos
+[integration] SKIP: root + systemd 环境不可用：服务应用安装/启停、systemd 单元与 loop 挂载将被跳过
+[integration] 启动 ffos：/home/wangwenrong/work/wangwrtest/ffos/build/ffos serve --config /tmp/tmp.gRwU7PHT5A/config.toml
+[integration] 初始化与管理员会话 OK
+[integration] 文件上传/列表/下载（含 Range）/越界拒绝/删除 OK
+[integration] 设备信息与监控快照 OK
+[integration] 静态示例应用安装/网关/卸载 OK
+[integration] SKIP: 跳过服务应用安装与生命周期（非 root 或 systemd 不可用）；已验证打包：/tmp/tmp.gRwU7PHT5A/service-demo.opkg
+[integration] 全部集成检查通过
+FFOS_SMOKE_OK
+汇总：0 error，0 warning，0 条被基线抑制
