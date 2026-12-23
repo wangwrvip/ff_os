@@ -12,12 +12,24 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	"ffos/internal/auth"
+)
+
+// ErrDockerUnavailable 表示应用声明了 docker 权限，但宿主机缺少 docker 组
+// 或 /var/run/docker.sock 不可用（不存在或不是 socket）；HTTP 层映射为 409 APP_DOCKER_UNAVAILABLE。
+var ErrDockerUnavailable = errors.New("docker permission unavailable")
+
+const (
+	// dockerGroupName 是声明 docker 权限的应用运行用户需要加入的系统组。
+	dockerGroupName = "docker"
+	// dockerSocketPath 是宿主机 Docker daemon 监听的 Unix socket 路径。
+	dockerSocketPath = "/var/run/docker.sock"
 )
 
 // ManagerOptions 配置应用管理器；零值目录使用系统默认路径。
@@ -33,6 +45,9 @@ type ManagerOptions struct {
 	Lifecycle    Lifecycle
 	Runner       Runner
 	Now          func() time.Time
+	// DockerPrereq 检查宿主机是否满足 docker 权限前置条件（docker 组存在且 docker socket 可用）；
+	// 为空时使用 defaultDockerPrereq。测试可注入替身以隔离宿主机环境。
+	DockerPrereq func() error
 }
 
 // AppView 是返回给管理界面的应用视图。
@@ -121,6 +136,25 @@ type Manager struct {
 	lifecycle    Lifecycle
 	runner       Runner
 	now          func() time.Time
+	// dockerPrereq 是 docker 权限安装前置校验函数，构造时默认为 defaultDockerPrereq。
+	dockerPrereq func() error
+}
+
+// defaultDockerPrereq 检查 docker 权限的宿主机前置条件：
+// docker 系统组必须存在，且 /var/run/docker.sock 必须存在并且是 Unix socket。
+// 任一条件不满足返回包装 ErrDockerUnavailable 的错误，阻止声明 docker 权限的应用安装。
+func defaultDockerPrereq() error {
+	if _, err := user.LookupGroup(dockerGroupName); err != nil {
+		return fmt.Errorf("%w: docker group not found: %v", ErrDockerUnavailable, err)
+	}
+	info, err := os.Stat(dockerSocketPath)
+	if err != nil {
+		return fmt.Errorf("%w: docker socket unavailable: %v", ErrDockerUnavailable, err)
+	}
+	if info.Mode()&os.ModeSocket == 0 {
+		return fmt.Errorf("%w: %s is not a socket", ErrDockerUnavailable, dockerSocketPath)
+	}
+	return nil
 }
 
 // NewManager 构造应用管理器并填充默认目录/依赖。
@@ -153,6 +187,10 @@ func NewManager(opts ManagerOptions) *Manager {
 	if now == nil {
 		now = time.Now
 	}
+	dockerPrereq := opts.DockerPrereq
+	if dockerPrereq == nil {
+		dockerPrereq = defaultDockerPrereq
+	}
 	var appPublicKey ed25519.PublicKey
 	if opts.AppPublicKey != "" {
 		// 非法公钥在配置加载阶段已报错；直接构造 Manager 时按未配置处理，安装入口 fail-closed。
@@ -170,6 +208,7 @@ func NewManager(opts ManagerOptions) *Manager {
 		lifecycle:    lifecycle,
 		runner:       runner,
 		now:          now,
+		dockerPrereq: dockerPrereq,
 	}
 }
 
@@ -245,6 +284,28 @@ func ensureDir(path string, mode os.FileMode) error {
 	return os.Chmod(path, mode)
 }
 
+// hasPermission 判断 manifest 是否声明了指定权限；权限集合由 manifest 校验保证已去重。
+func hasPermission(manifest Manifest, permission string) bool {
+	for _, p := range manifest.Permissions {
+		if p == permission {
+			return true
+		}
+	}
+	return false
+}
+
+// checkPermissions 在安装副作用产生前校验 manifest 声明的特权权限在宿主机是否可用。
+// 目前仅 docker 权限需要前置检查：调用 Manager.dockerPrereq，失败直接返回其错误
+// （通常为 ErrDockerUnavailable），由调用方中止安装。
+func (m *Manager) checkPermissions(manifest Manifest) error {
+	if hasPermission(manifest, PermissionDocker) {
+		if err := m.dockerPrereq(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Install 安装应用包：安全解压到临时目录 → 计算上游 → 创建目录/用户/unit → 启停 → 写数据库。
 // 任一环节失败都会回滚已创建的目录、unit、系统用户与数据库记录。
 func (m *Manager) Install(ctx context.Context, r io.Reader, installedBy int64) (AppView, error) {
@@ -268,6 +329,11 @@ func (m *Manager) Install(ctx context.Context, r io.Reader, installedBy int64) (
 		return AppView{}, ErrAppKeyUnconfigured
 	}
 	if err := VerifyAppKeyDir(tempDir, manifest, m.appPublicKey); err != nil {
+		return AppView{}, err
+	}
+	// 特权权限前置校验：必须在创建安装目录/用户/unit/DB 记录前完成，
+	// 失败（如宿主机缺少 docker 组或 socket）时不产生任何安装副作用。
+	if err := m.checkPermissions(manifest); err != nil {
 		return AppView{}, err
 	}
 	id := manifest.ID
@@ -505,9 +571,18 @@ func renderUnit(manifest Manifest, installDir, dataPath, configPath, socketPath,
 	var b strings.Builder
 	b.WriteString("[Unit]\n")
 	b.WriteString("Description=ffos app " + manifest.ID + "\n")
-	b.WriteString("After=network.target\n\n")
+	// 声明 docker 权限的服务应用需等待 docker.service 就绪，确保启动时 daemon socket 可用。
+	if hasPermission(manifest, PermissionDocker) {
+		b.WriteString("After=network.target docker.service\n\n")
+	} else {
+		b.WriteString("After=network.target\n\n")
+	}
 	b.WriteString("[Service]\n")
 	b.WriteString("User=" + username + "\n")
+	// 声明 docker 权限时把专用用户加入 docker 附加组，使其可访问 /var/run/docker.sock。
+	if hasPermission(manifest, PermissionDocker) {
+		b.WriteString("SupplementaryGroups=docker\n")
+	}
 	b.WriteString("WorkingDirectory=" + installDir + "\n")
 	escapedArgs := make([]string, 0, len(args))
 	for _, arg := range args {

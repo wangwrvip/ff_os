@@ -39,7 +39,7 @@ myapp.opkg（tar.gz）
 | `trust` | 否 | 第一版仅支持 `"trusted"`（缺省即 `trusted`）。 |
 | `entry` | 是 | `{ "type": "iframe" \| "url", "path": "/" }`。`iframe` 在桌面窗口打开 `/apps/<id><path>`；`url` 在新标签页打开。`path` 缺省 `/`，必须以 `/` 开头且不含 `..`。 |
 | `service` | 否 | 存在即服务应用：`command` 为 argv 数组，首项是相对安装目录的可执行路径，参数不可包含空白或控制字符，可用 `${FFOS_APP_*}` 占位符；`upstream.kind` 为 `unix`（缺省）或 `tcp`。 |
-| `permissions` | 否 | 非空权限仅 `schemaVersion: 2` 允许，且声明时必须同时提供 `service`。特权权限数组，元素不可重复，当前仅支持 `"docker"`（安装后将应用运行用户加入 `docker` 组以访问 `/var/run/docker.sock`）。`schemaVersion: 1` 出现非空数组即非法；空数组视同未声明。 |
+| `permissions` | 否 | 非空权限仅 `schemaVersion: 2` 允许，且声明时必须同时提供 `service`。特权权限数组，元素不可重复，当前仅支持 `"docker"`（安装后将应用运行用户加入 `docker` 组以访问 `/var/run/docker.sock`，其 systemd 单元会注入 `After=network.target docker.service` 与 `SupplementaryGroups=docker`）。系统要求：宿主机存在 `docker` 组且 `/var/run/docker.sock` 为可达的 Unix socket，否则安装返回 409 `APP_DOCKER_UNAVAILABLE`。`schemaVersion: 1` 出现非空数组即非法；空数组视同未声明。 |
 
 示例（带服务，schemaVersion 1）：
 
@@ -290,5 +290,6 @@ scripts/pack-app.sh examples/apps/service-demo build/service-demo.opkg
 | 安装被拒 `APP_KEY_UNCONFIGURED` | ffos 未配置 `app_public_key` | 平台方用 `ffos-app keygen` 生成密钥对并把公钥配置写入后重启。 |
 | 安装被拒 `APP_KEY_INVALID` | 包根缺少 `app-key.json`，或格式非法、签名错误、`appId/appName` 与 manifest 不一致 | 按 2.1 节向平台方申请签发，放到应用根目录后重新打包。 |
 | 安装被拒 `APP_COMMAND_INVALID` | `service.command` 为空、首项为绝对路径或含 `..`，参数含空白/控制字符 | 使用相对路径，复杂参数拆成 argv 元素。 |
+| 安装被拒 `APP_DOCKER_UNAVAILABLE` | 应用声明了 `docker` 权限，但宿主机缺少 `docker` 组，或 `/var/run/docker.sock` 不存在/不是 socket | 确认已安装并启动 Docker，`docker` 组存在且 `/var/run/docker.sock` 可达后重试。 |
 | `ffos:notify`/`setTitle` 无效 | 未带 `v: 1`，或 `appId` 与 manifest id 不一致 | 按第 4 节格式发送消息。 |
 | 普通用户看不到应用 | 未授权 | 管理员在应用中心“允许用户”填写用户 ID。 |

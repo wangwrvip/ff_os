@@ -99,6 +99,13 @@ func newAppsEnv(t *testing.T) (*testEnv, *fakeAppsLifecycle) {
 // newAppsEnvWithPublicKey 创建注入测试 Manager 的环境；publicKey 为空表示未配置公钥。
 func newAppsEnvWithPublicKey(t *testing.T, publicKey string) (*testEnv, *fakeAppsLifecycle) {
 	t.Helper()
+	return newAppsEnvWithManagerOptions(t, publicKey, nil)
+}
+
+// newAppsEnvWithManagerOptions 创建注入测试 Manager 的环境，并允许修改 ManagerOptions
+// （例如注入 DockerPrereq 替身）。
+func newAppsEnvWithManagerOptions(t *testing.T, publicKey string, mutate func(*apps.ManagerOptions)) (*testEnv, *fakeAppsLifecycle) {
+	t.Helper()
 	dir := t.TempDir()
 	db, err := store.Open(filepath.Join(dir, "ffos.db"))
 	if err != nil {
@@ -113,7 +120,7 @@ func newAppsEnvWithPublicKey(t *testing.T, publicKey string) (*testEnv, *fakeApp
 		t.Fatalf("EnsureSetupToken: %v", err)
 	}
 	lc := &fakeAppsLifecycle{active: true}
-	manager := apps.NewManager(apps.ManagerOptions{
+	opts := apps.ManagerOptions{
 		DB:           db,
 		AppsDir:      filepath.Join(dir, "opt-apps"),
 		DataDir:      filepath.Join(dir, "data"),
@@ -123,7 +130,11 @@ func newAppsEnvWithPublicKey(t *testing.T, publicKey string) (*testEnv, *fakeApp
 		Lifecycle:    lc,
 		Runner:       fakeAppsRunner{},
 		Now:          func() time.Time { return time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC) },
-	})
+	}
+	if mutate != nil {
+		mutate(&opts)
+	}
+	manager := apps.NewManager(opts)
 	env := &testEnv{
 		t: t, db: db, dir: dir, token: tok,
 		now: time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC),
@@ -485,5 +496,26 @@ func TestDefaultServerAppsManagerUsesDB(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), `"apps":[]`) {
 		t.Fatalf("unexpected body: %s", rec.Body.String())
+	}
+}
+
+// handlerDockerManifest 是携带 docker 权限的 schemaVersion 2 服务应用 manifest。
+const handlerDockerManifest = `{"schemaVersion":2,"id":"com.example.docker-demo","name":"Docker Demo","version":"1.0.0","icon":"icon.svg","entry":{"type":"iframe","path":"/"},"service":{"command":["bin/app","--socket","${FFOS_APP_SOCKET}"],"upstream":{"kind":"unix"}},"permissions":["docker"],"trust":"trusted"}`
+
+// TestInstallDockerPermissionHTTPMapping 验证 docker 权限前置校验失败映射为 409 APP_DOCKER_UNAVAILABLE。
+func TestInstallDockerPermissionHTTPMapping(t *testing.T) {
+	env, _ := newAppsEnvWithManagerOptions(t, testAppPublicKeyBase64(), func(opts *apps.ManagerOptions) {
+		opts.DockerPrereq = func() error { return apps.ErrDockerUnavailable }
+	})
+	adminCookie, adminCSRF := env.setupAdmin()
+	pkgData := buildAppPackage(t, handlerDockerManifest, map[string]string{
+		"bin/app": "#!/bin/sh\n",
+	})
+	rec := env.uploadAppPackage(adminCookie, adminCSRF, pkgData)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("install docker app status = %d, want 409, body=%s", rec.Code, rec.Body.String())
+	}
+	if got := errorCode(t, rec); got != "APP_DOCKER_UNAVAILABLE" {
+		t.Errorf("error code = %q, want APP_DOCKER_UNAVAILABLE, body=%s", got, rec.Body.String())
 	}
 }
