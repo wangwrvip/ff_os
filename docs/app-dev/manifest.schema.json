@@ -2,15 +2,15 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://ffos.local/schema/manifest.schema.json",
   "title": "ffos 应用清单（manifest.json）",
-  "description": "ffos 应用包（.opkg）根目录 manifest.json 的 JSON Schema，对应 schemaVersion 1。",
+  "description": "ffos 应用包（.opkg）根目录 manifest.json 的 JSON Schema，对应 schemaVersion 1（基础契约）与 2（支持 permissions 权限声明）。",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "id", "name", "version", "icon", "entry"],
   "properties": {
     "schemaVersion": {
       "type": "integer",
-      "const": 1,
-      "description": "清单协议版本，当前仅支持 1。"
+      "enum": [1, 2],
+      "description": "清单协议版本：1 为基础契约；2 允许声明 permissions（如 docker）。"
     },
     "id": {
       "type": "string",
@@ -98,6 +98,39 @@
           }
         }
       }
+    },
+    "permissions": {
+      "type": "array",
+      "uniqueItems": true,
+      "description": "可选；应用声明的特权权限列表，仅 schemaVersion 2 允许，且声明时必须同时提供 service。当前仅支持 docker（安装后将应用用户加入 docker 组以访问 /var/run/docker.sock）；空数组视同未声明。",
+      "items": {
+        "type": "string",
+        "enum": ["docker"]
+      }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "schemaVersion": {
+            "const": 1
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "required": ["permissions"]
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["permissions"]
+      },
+      "then": {
+        "required": ["service"]
+      }
+    }
+  ]
 }

@@ -94,7 +94,7 @@ func TestValidateManifestRejectsInvalid(t *testing.T) {
 	}{
 		{"id uppercase/underscore", func(m *Manifest) { m.ID = "Bad_ID" }},
 		{"id leading dash", func(m *Manifest) { m.ID = "-bad" }},
-		{"schema version", func(m *Manifest) { m.SchemaVersion = 2 }},
+		{"schema version", func(m *Manifest) { m.SchemaVersion = 3 }},
 		{"entry type", func(m *Manifest) { m.Entry.Type = "popup" }},
 		{"entry path traversal", func(m *Manifest) { m.Entry.Path = "../x" }},
 		{"entry path relative", func(m *Manifest) { m.Entry.Path = "ui" }},
@@ -109,6 +109,21 @@ func TestValidateManifestRejectsInvalid(t *testing.T) {
 		{"command traversal", func(m *Manifest) { m.Service.Command[0] = "../bin/app" }},
 		{"command arg whitespace", func(m *Manifest) { m.Service.Command[1] = "a b" }},
 		{"upstream bogus", func(m *Manifest) { m.Service.Upstream.Kind = "bogus" }},
+		// v1 不允许声明 permissions，即使应用带 service 也必须拒绝。
+		{"v1 permissions", func(m *Manifest) { m.Permissions = []string{PermissionDocker} }},
+		{"v2 static permissions", func(m *Manifest) {
+			m.SchemaVersion = 2
+			m.Service = nil
+			m.Permissions = []string{PermissionDocker}
+		}},
+		{"v2 unknown permission", func(m *Manifest) {
+			m.SchemaVersion = 2
+			m.Permissions = []string{"net"}
+		}},
+		{"v2 duplicate permission", func(m *Manifest) {
+			m.SchemaVersion = 2
+			m.Permissions = []string{PermissionDocker, PermissionDocker}
+		}},
 	}
 	for _, tc := range cases {
 		m := baseService()
@@ -137,6 +152,18 @@ func TestValidateManifestRejectsInvalid(t *testing.T) {
 	_ = m
 	if err := ValidateManifest(m); !errors.Is(err, ErrCommandInvalid) {
 		t.Errorf("whitespace arg error = %v, want ErrCommandInvalid", err)
+	}
+}
+
+// TestParseManifestV2Permissions 验证 schemaVersion 2 的 manifest 可声明 docker 权限并保留。
+func TestParseManifestV2Permissions(t *testing.T) {
+	v2 := `{"schemaVersion":2,"id":"com.ffos.docker","name":"Docker 管理","version":"0.1.0","icon":"icon.svg","entry":{"type":"iframe"},"permissions":["docker"],"service":{"command":["bin/server"]}}`
+	m, err := ParseManifest([]byte(v2))
+	if err != nil {
+		t.Fatalf("ParseManifest v2: %v", err)
+	}
+	if len(m.Permissions) != 1 || m.Permissions[0] != PermissionDocker {
+		t.Fatalf("permissions = %v", m.Permissions)
 	}
 }
 

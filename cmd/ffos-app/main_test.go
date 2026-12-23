@@ -72,7 +72,8 @@ func TestCLIInitValidatePack(t *testing.T) {
 // TestCLIValidateErrors 验证 validate 对非法目录返回 1 并输出可读错误。
 func TestCLIValidateErrors(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(`{"schemaVersion":2}`), 0o644); err != nil {
+	// schemaVersion 3 不在支持范围（当前支持 1/2），用于验证版本错误输出。
+	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(`{"schemaVersion":3}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	var out, errOut bytes.Buffer

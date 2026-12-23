@@ -46,7 +46,7 @@ ffos-app init ~/my-tcp-app --id com.example.tcp --name "TCP App" --port 18091
 ```text
 my-ffos-app/
 ├─ go.mod                  # 独立 module，仅 Go 标准库
-├─ manifest.json           # schemaVersion 1，entry iframe，service frontend unix/tcp
+├─ manifest.json           # schemaVersion 1 或 2（2 可声明 permissions），entry iframe，service frontend unix/tcp
 ├─ icon.svg                # 应用图标
 ├─ ui/
 │  ├─ index.html           # 使用相对路径资源，演示 Host Bridge
@@ -108,7 +108,8 @@ ffos-app sign --key <platform.key> --manifest <manifest.json> [--out <dir|file.j
 
 `ffos-app validate <app-dir>` 与服务端使用同一套 manifest 规则（`apps.ParseManifest`/`ValidateManifest`）：
 
-- `manifest.json` 存在且无未知字段，`schemaVersion` 必须为 1，`id`/`name`/`version`/`icon`/`entry`/`trust` 合法；
+- `manifest.json` 存在且无未知字段，`schemaVersion` 必须为 `1` 或 `2`，`id`/`name`/`version`/`icon`/`entry`/`trust` 合法；
+- 权限规则：`schemaVersion: 1` 不允许出现 `permissions`；`schemaVersion: 2` 的 `permissions` 仅支持 `["docker"]`，不可重复，且声明时必须同时带 `service`；空数组视同未声明；
 - `icon` 为包内相对路径且对应常规文件，解析符号链接后不得逃出应用目录；
 - 静态应用（无 `service`）必须存在 `ui/index.html`；
 - 服务应用 `service.command[0]` 必须是包内存在且具有执行权限的常规文件；
@@ -121,7 +122,7 @@ ffos-app sign --key <platform.key> --manifest <manifest.json> [--out <dir|file.j
 
 `ffos-app pack <app-dir> <output.opkg>` 先校验目录，再生成 tar.gz 格式的 `.opkg`：
 
-- `manifest.json` 位于包根，成员路径相对包根；根目录存在 `app-key.json` 时原样打入包根（缺失仍可打包，但启用授权的 ffos 安装会拒绝）；
+- `manifest.json` 位于包根，成员路径相对包根；`ffos-app pack` 按 4.1 节同一规则校验 manifest（含 schemaVersion 1/2 与 `permissions` 约束），不通过则不生成包；根目录存在 `app-key.json` 时原样打入包根（缺失仍可打包，但启用授权的 ffos 安装会拒绝）；
 - 排除 `.git/`、`node_modules/`、`dist/`、`.ffos-dev/` 与 `*.opkg`；
 - 跳过输出文件自身，输出路径可位于应用目录内；
 - 拒绝符号链接等非常规文件（与服务端安全解压规则一致）；
@@ -204,8 +205,8 @@ make pack
 
 ## 6. 契约版本与兼容性
 
-- 当前契约固定为 `schemaVersion: 1`；`ffos-app` 的 `validate`/`pack` 不改变服务端运行时契约。
-- 不修改 `manifest.schema.json` 字段；如未来新增字段或命令，需先升级 schema 版本并同步 CLI 与服务端。
+- 当前契约支持 `schemaVersion: 1`（基础）与 `schemaVersion: 2`（允许 `permissions`，当前仅 `docker`）；`ffos-app` 的 `validate`/`pack` 与服务端使用同一校验规则。
+- 新增字段或命令需先升级 schema 版本并同步 CLI、服务端与 `manifest.schema.json`。
 - 服务应用只监听 `FFOS_APP_SOCKET` 或 `127.0.0.1:$FFOS_APP_PORT`，不得绑定公网地址。
 - 独立工程只依赖公开契约与自身依赖；不要复制或 import `ffos/internal/*`。
 - TASK-002 SSH 终端应用是按本方式实现的第一个独立工程示例：`apps/ssh-terminal/` 自带

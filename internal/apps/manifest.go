@@ -33,6 +33,15 @@ var (
 // appIDPattern 是 manifest id 的合法格式：小写字母数字、点、连字符，首尾必须字母数字。
 var appIDPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,62}[a-z0-9])?$`)
 
+// PermissionDocker 表示应用需要访问宿主机 Docker daemon（/var/run/docker.sock）。
+// 声明该权限的应用安装后会被加入 docker 组，仅 schemaVersion 2 的带服务应用允许声明。
+const PermissionDocker = "docker"
+
+// knownPermissions 是当前支持的应用权限白名单；manifest 中出现的权限必须属于该集合。
+var knownPermissions = map[string]struct{}{
+	PermissionDocker: {},
+}
+
 // Manifest 是 manifest.json 的完整结构。
 type Manifest struct {
 	SchemaVersion int      `json:"schemaVersion"`
@@ -46,6 +55,9 @@ type Manifest struct {
 	Trust         string   `json:"trust"`
 	Entry         Entry    `json:"entry"`
 	Service       *Service `json:"service,omitempty"`
+	// Permissions 是应用声明的特权权限列表（如 ["docker"]）。
+	// 仅 schemaVersion 2 允许；v1 出现任何权限均视为非法；空切片等同于未声明。
+	Permissions []string `json:"permissions,omitempty"`
 }
 
 // Entry 描述桌面入口方式：iframe（窗口内打开）或 url（新标签打开）；Path 为应用内路径。
@@ -89,8 +101,30 @@ func ParseManifest(data []byte) (Manifest, error) {
 
 // ValidateManifest 校验 manifest 全部字段规则；不合法返回带哨兵的说明错误。
 func ValidateManifest(m Manifest) error {
-	if m.SchemaVersion != 1 {
-		return fmt.Errorf("%w: schemaVersion must be 1", ErrInvalid)
+	// 目前仅支持 schemaVersion 1（基础契约）与 2（支持 permissions 声明）。
+	if m.SchemaVersion != 1 && m.SchemaVersion != 2 {
+		return fmt.Errorf("%w: schemaVersion must be 1 or 2", ErrInvalid)
+	}
+	// v1 契约不允许声明任何扩展权限，避免旧版本 manifest 被静默赋予特权。
+	if m.SchemaVersion == 1 && len(m.Permissions) > 0 {
+		return fmt.Errorf("%w: permissions require schemaVersion 2", ErrInvalid)
+	}
+	// 权限校验：v2 中权限必须属于白名单、不可重复，且声明权限的应用必须带 service
+	// （静态应用没有运行进程，不应授予宿主机特权）。空切片按未声明处理。
+	if len(m.Permissions) > 0 {
+		if m.Service == nil {
+			return fmt.Errorf("%w: permissions require service", ErrInvalid)
+		}
+		seen := make(map[string]struct{}, len(m.Permissions))
+		for _, p := range m.Permissions {
+			if _, ok := knownPermissions[p]; !ok {
+				return fmt.Errorf("%w: unknown permission %q", ErrInvalid, p)
+			}
+			if _, dup := seen[p]; dup {
+				return fmt.Errorf("%w: duplicate permission %q", ErrInvalid, p)
+			}
+			seen[p] = struct{}{}
+		}
 	}
 	if !appIDPattern.MatchString(m.ID) {
 		return fmt.Errorf("%w: invalid app id %q", ErrInvalid, m.ID)

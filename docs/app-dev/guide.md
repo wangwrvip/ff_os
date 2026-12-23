@@ -1,4 +1,4 @@
-# ffos 应用开发指南（schemaVersion 1）
+# ffos 应用开发指南（schemaVersion 1/2）
 
 本文面向为 ffos Web 管理桌面开发应用的人员，说明如何把应用打包成 `.opkg`、安装到桌面、通过统一网关访问，并与桌面宿主（Host Bridge）集成。第一版接口面向**受信应用**（详见“信任边界”一节）。
 
@@ -26,7 +26,7 @@ myapp.opkg（tar.gz）
 
 | 字段 | 必需 | 说明 |
 | --- | --- | --- |
-| `schemaVersion` | 是 | 清单版本，当前必须为整数 `1`。 |
+| `schemaVersion` | 是 | 清单版本，当前支持整数 `1`（基础契约）或 `2`（支持 `permissions`）。 |
 | `id` | 是 | 应用唯一标识，小写反向域名风格（正则 `^[a-z0-9]([a-z0-9.-]{0,62}[a-z0-9])?$`），安装后不可修改。 |
 | `name` | 是 | 桌面图标与窗口标题显示名。 |
 | `version` | 是 | 应用版本号，如 `1.0.0`。 |
@@ -39,8 +39,9 @@ myapp.opkg（tar.gz）
 | `trust` | 否 | 第一版仅支持 `"trusted"`（缺省即 `trusted`）。 |
 | `entry` | 是 | `{ "type": "iframe" \| "url", "path": "/" }`。`iframe` 在桌面窗口打开 `/apps/<id><path>`；`url` 在新标签页打开。`path` 缺省 `/`，必须以 `/` 开头且不含 `..`。 |
 | `service` | 否 | 存在即服务应用：`command` 为 argv 数组，首项是相对安装目录的可执行路径，参数不可包含空白或控制字符，可用 `${FFOS_APP_*}` 占位符；`upstream.kind` 为 `unix`（缺省）或 `tcp`。 |
+| `permissions` | 否 | 仅 `schemaVersion: 2` 允许，且声明时必须同时提供 `service`。特权权限数组，元素不可重复，当前仅支持 `"docker"`（安装后将应用运行用户加入 `docker` 组以访问 `/var/run/docker.sock`）。`schemaVersion: 1` 出现该字段即非法；空数组视同未声明。 |
 
-示例（带服务）：
+示例（带服务，schemaVersion 1）：
 
 ```json
 {
@@ -55,6 +56,26 @@ myapp.opkg（tar.gz）
   "entry": { "type": "iframe", "path": "/" },
   "service": {
     "command": ["bin/myapp", "--port", "${FFOS_APP_PORT}"],
+    "upstream": { "kind": "unix" }
+  }
+}
+```
+
+示例（schemaVersion 2 声明 `docker` 权限，必须带服务）：
+
+```json
+{
+  "schemaVersion": 2,
+  "id": "com.ffos.docker",
+  "name": "Docker 管理",
+  "version": "0.1.0",
+  "icon": "icon.svg",
+  "publisher": "ffos",
+  "trust": "trusted",
+  "entry": { "type": "iframe", "path": "/" },
+  "permissions": ["docker"],
+  "service": {
+    "command": ["bin/server"],
     "upstream": { "kind": "unix" }
   }
 }

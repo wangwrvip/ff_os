@@ -140,7 +140,7 @@ func TestValidateDir(t *testing.T) {
 	}{
 		{
 			name:     "schema version",
-			manifest: strings.Replace(testStaticManifest, `"schemaVersion":1`, `"schemaVersion":2`, 1),
+			manifest: strings.Replace(testStaticManifest, `"schemaVersion":1`, `"schemaVersion":3`, 1),
 			files:    map[string]string{"icon.svg": "<svg/>", "ui/index.html": "x"},
 			wantSub:  "schemaVersion",
 		},
