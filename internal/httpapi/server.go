@@ -15,6 +15,7 @@ import (
 	"ffos/internal/audit"
 	"ffos/internal/auth"
 	"ffos/internal/config"
+	"ffos/internal/dockerdaemon"
 	"ffos/internal/files"
 	"ffos/internal/gateway"
 	"ffos/internal/metrics"
@@ -36,21 +37,22 @@ type ServerOption func(*Server)
 
 // Server 聚合 HTTP 路由与依赖。
 type Server struct {
-	db        *sql.DB
-	cfg       config.Config
-	now       func() time.Time
-	audit     *audit.Logger
-	limiter   *auth.RateLimiter
-	ipLimiter *auth.RateLimiter
-	mux       *http.ServeMux
-	platform  platform.Provider
-	files     *files.Service
-	appsMgr   *apps.Manager
-	gateway   *gateway.Handler
-	collector *metrics.Collector
-	history   *metrics.History
-	hub       *metrics.Hub
-	wsActive  atomic.Int32
+	db           *sql.DB
+	cfg          config.Config
+	now          func() time.Time
+	audit        *audit.Logger
+	limiter      *auth.RateLimiter
+	ipLimiter    *auth.RateLimiter
+	mux          *http.ServeMux
+	platform     platform.Provider
+	files        *files.Service
+	appsMgr      *apps.Manager
+	dockerDaemon *dockerdaemon.Store
+	gateway      *gateway.Handler
+	collector    *metrics.Collector
+	history      *metrics.History
+	hub          *metrics.Hub
+	wsActive     atomic.Int32
 }
 
 // WithPlatform 注入平台适配器（测试使用 fake Provider；nil 时忽略）。
@@ -95,6 +97,15 @@ func WithMetrics(collector *metrics.Collector, history *metrics.History, hub *me
 	}
 }
 
+// WithDockerDaemon 注入 Docker daemon 设置存储（nil 时保留默认实例）。
+func WithDockerDaemon(store *dockerdaemon.Store) ServerOption {
+	return func(s *Server) {
+		if store != nil {
+			s.dockerDaemon = store
+		}
+	}
+}
+
 // NewServer 创建 HTTP 服务实例（默认时钟为 time.Now，默认平台适配器为 Ubuntu 实现，
 // 默认创建独立的 collector/history/hub；生产入口 serve 会通过 WithMetrics 注入共享实例）。
 func NewServer(db *sql.DB, cfg config.Config, opts ...ServerOption) *Server {
@@ -105,15 +116,16 @@ func NewServer(db *sql.DB, cfg config.Config, opts ...ServerOption) *Server {
 		dataRoot = cfg.DataDir
 	}
 	s := &Server{
-		db:        db,
-		cfg:       cfg,
-		now:       time.Now,
-		platform:  ubuntu.New(ubuntu.Options{}),
-		files:     files.NewService(db, dataRoot),
-		appsMgr:   apps.NewManager(apps.ManagerOptions{DB: db, DataDir: cfg.DataDir, AppsDir: cfg.AppsDir, RunDir: cfg.RunDir, AppPublicKey: cfg.AppPublicKey}),
-		collector: metrics.NewCollector(metrics.Options{}),
-		history:   metrics.NewHistory(db, 7*24*time.Hour, time.Now),
-		hub:       metrics.NewHub(),
+		db:           db,
+		cfg:          cfg,
+		now:          time.Now,
+		platform:     ubuntu.New(ubuntu.Options{}),
+		files:        files.NewService(db, dataRoot),
+		appsMgr:      apps.NewManager(apps.ManagerOptions{DB: db, DataDir: cfg.DataDir, AppsDir: cfg.AppsDir, RunDir: cfg.RunDir, AppPublicKey: cfg.AppPublicKey}),
+		dockerDaemon: dockerdaemon.New("/etc/docker/daemon.json", dockerdaemon.ExecRunner{}),
+		collector:    metrics.NewCollector(metrics.Options{}),
+		history:      metrics.NewHistory(db, 7*24*time.Hour, time.Now),
+		hub:          metrics.NewHub(),
 	}
 	s.audit = audit.NewLogger(db, func() time.Time { return s.now() })
 	s.limiter = auth.NewRateLimiter(loginMaxFailures, loginLockoutWindow, func() time.Time { return s.now() })
@@ -155,6 +167,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/v1/audit/logs", s.requireAdmin(s.handleAuditLogs))
 	s.mux.HandleFunc("GET /api/v1/settings", s.requireAdmin(s.handleGetSettings))
 	s.mux.HandleFunc("PATCH /api/v1/settings", s.requireAdmin(s.requireCSRF(s.handleUpdateSettings)))
+	// Docker 设置：仅管理员可读写，修改 daemon.json 需 CSRF 校验。
+	s.mux.HandleFunc("GET /api/v1/docker/settings", s.requireAdmin(s.handleGetDockerSettings))
+	s.mux.HandleFunc("PATCH /api/v1/docker/settings", s.requireAdmin(s.requireCSRF(s.handlePatchDockerSettings)))
 	// 设备管理：读取接口所有已登录用户可用；挂载/卸载/网络变更仅管理员且需 CSRF。
 	s.mux.HandleFunc("GET /api/v1/device/info", s.requireUser(s.handleDeviceInfo))
 	s.mux.HandleFunc("GET /api/v1/device/storage", s.requireUser(s.handleDeviceStorage))
