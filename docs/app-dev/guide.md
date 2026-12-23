@@ -39,7 +39,7 @@ myapp.opkg（tar.gz）
 | `trust` | 否 | 第一版仅支持 `"trusted"`（缺省即 `trusted`）。 |
 | `entry` | 是 | `{ "type": "iframe" \| "url", "path": "/" }`。`iframe` 在桌面窗口打开 `/apps/<id><path>`；`url` 在新标签页打开。`path` 缺省 `/`，必须以 `/` 开头且不含 `..`。 |
 | `service` | 否 | 存在即服务应用：`command` 为 argv 数组，首项是相对安装目录的可执行路径，参数不可包含空白或控制字符，可用 `${FFOS_APP_*}` 占位符；`upstream.kind` 为 `unix`（缺省）或 `tcp`。 |
-| `permissions` | 否 | 非空权限仅 `schemaVersion: 2` 允许，且声明时必须同时提供 `service`。特权权限数组，元素不可重复，当前仅支持 `"docker"`（安装后将应用运行用户加入 `docker` 组以访问 `/var/run/docker.sock`，其 systemd 单元会注入 `After=network.target docker.service` 与 `SupplementaryGroups=docker`）。系统要求：宿主机存在 `docker` 组且 `/var/run/docker.sock` 为可达的 Unix socket，否则安装返回 409 `APP_DOCKER_UNAVAILABLE`。`schemaVersion: 1` 出现非空数组即非法；空数组视同未声明。 |
+| `permissions` | 否 | 非空权限仅 `schemaVersion: 2` 允许，且声明时必须同时提供 `service`。特权权限数组，元素不可重复，当前仅支持 `"docker"`：声明后由 systemd 单元注入 `After=network.target docker.service` 与 `SupplementaryGroups=docker`（不修改系统用户组数据库），使应用进程获得 `/var/run/docker.sock` 访问权限。系统要求：宿主机存在 `docker` 组且 `/var/run/docker.sock` 为可达的 Unix socket，否则安装返回 409 `APP_DOCKER_UNAVAILABLE`。`schemaVersion: 1` 出现非空数组即非法；空数组视同未声明。 |
 
 示例（带服务，schemaVersion 1）：
 
@@ -85,7 +85,7 @@ myapp.opkg（tar.gz）
 
 启用授权校验的 ffos 在安装应用前校验包根 `app-key.json`：文件由平台方使用**离线保管的
 Ed25519 私钥**签发，绑定应用的 `manifest.id` 与 `manifest.name`（逐字节匹配），不修改
-`manifest.json` 的 `schemaVersion: 1` 字段。
+`manifest.json` 本身（`schemaVersion` 可保持为 `1` 或 `2`）。
 
 申请与开发流程：
 
@@ -151,6 +151,8 @@ Ed25519 私钥**签发，绑定应用的 `manifest.id` 与 `manifest.name`（逐
 - 支持 HTTP 与 WebSocket 升级（长连接）。
 
 **应用必须支持挂在子路径下**：前端资源使用相对路径（如 `./app.js`、`api/hello`），或从 `X-Forwarded-Prefix` 读取前缀拼出绝对路径；不要在 HTML/JS 中硬编码 `/api/...` 或 `/assets/...` 根路径。
+
+**信任边界与 socket 权限**：应用后端只能通过 ffos 网关注入的 `X-Ffos-*` 头识别用户与管理员角色（网关在注入前已清洗客户端自带头）。为保证网关是唯一客户端，服务应用应把 `FFOS_APP_SOCKET` 的 Unix socket 权限收紧为 `0600`（仅属主可连接）；`ffos` 网关以同一属主或 root 连接不受影响。
 
 ### 3.3 日志与生命周期
 
@@ -219,6 +221,8 @@ window.parent.postMessage(
 
 应用页面必须可独立加载，不依赖宿主注入的上下文才能渲染。
 
+**原生对话框限制**：桌面 iframe 的 sandbox 为 `allow-scripts allow-same-origin allow-forms allow-downloads`（不含 `allow-modals`），浏览器会禁用应用内的 `alert()`、`confirm()`、`prompt()`（其中 `confirm()` 恒返回 `false`）。应用不要依赖这些原生对话框，应在页面内实现自定义确认/提示弹窗（如 Vue/原生 DOM 模态框），并支持取消、ESC 与遮罩点击。
+
 ## 5. 两条开发路径
 
 ### 5.1 纯静态应用
@@ -276,7 +280,8 @@ scripts/pack-app.sh examples/apps/service-demo build/service-demo.opkg
 
 ## 7. 信任边界与安全说明
 
-- 第一版 iframe 应用与 ffos 同源（`/apps/<id>/`），同源脚本拥有与桌面页相同的 Cookie 与 API 访问能力；`sandbox="allow-scripts allow-same-origin allow-forms allow-downloads"` 无法阻止恶意同源脚本读取会话或调用 `/api/v1`。
+- 第一版 iframe 应用与 ffos 同源（`/apps/<id>/`），同源脚本拥有与桌面页相同的 Cookie 与 API 访问能力；`sandbox="allow-scripts allow-same-origin allow-forms allow-downloads"` 无法阻止恶意同源脚本读取会话或调用 `/api/v1`。该 sandbox 也不含 `allow-modals`，应用内原生 `alert/confirm/prompt` 被禁用（`confirm` 恒返回 `false`），请使用应用内自定义弹窗。
+- 应用信任边界依赖“网关是唯一客户端”：`X-Ffos-*` 身份头只在网关清洗并注入后可信。服务应用必须把监听用的 Unix socket 权限收紧为 `0600`（仅属主可连接），避免本机其他用户绕过网关直接连接并伪造管理员身份头。
 - 因此应用开发接口只面向**受信应用**（我方应用、内部团队或经认证的合作伙伴，管理员安装即视为信任），manifest 标记 `trust: "trusted"`；`app-key.json` 安装授权用于确认应用已经平台方签发，不改变应用在运行时受信边界的定位，也不提供包内容防篡改。
 - **不要**把第一版用于任意不可信第三方代码。未来公开生态需要先增加源隔离（独立子域或等价机制 + 短时启动票据/应用级身份），再扩展 manifest 与网关。
 

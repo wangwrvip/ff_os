@@ -28,7 +28,7 @@ ffos 是运行在 Linux（第一版以 Ubuntu 22.04/24.04 LTS 为目标）上的
 Docker 能力扩展（与桌面主体解耦，仅管理员可用）：
 
 - manifest v2（`schemaVersion: 2`）新增可选 `permissions` 字段，当前仅允许 `docker`；声明时必须同时提供 `service`，空数组视为未声明，重复或未知权限拒绝。`ValidateManifest` 负责校验；安装含 `docker` 权限的应用前检查宿主机存在 `docker` 组且 `/var/run/docker.sock` 存在且为 socket，失败返回 `409 APP_DOCKER_UNAVAILABLE` 且无安装副作用；systemd 单元追加 `After=... docker.service` 与 `SupplementaryGroups=docker`。
-- 管理员 Docker 设置 API：`GET /api/v1/docker/settings`（`requireAdmin`）与 `PATCH /api/v1/docker/settings`（`requireAdmin` + `requireCSRF`）。读写 `/etc/docker/daemon.json` 白名单字段 `registry-mirrors`、`proxies`、`data-root`、`live-restore`，保留未知键；写入采用临时文件 + `fsync` + `chmod 0644` + 原子重命名并保留 `.bak`；仅在语义有变化时执行 `systemctl restart docker`，重启失败恢复旧文件；错误码 `400 DOCKER_SETTINGS_INVALID`、`500 DOCKER_SETTINGS_READ_FAILED`、`500 DOCKER_SETTINGS_APPLY_FAILED`、`500 DOCKER_RESTART_FAILED`；成功修改记录审计 `docker.settings.update`（detail 只含被修改键名）。实现位于 `internal/dockerdaemon` 与 `internal/httpapi/docker_handlers.go`。
+- 管理员 Docker 设置 API：`GET /api/v1/docker/settings`（`requireAdmin`）与 `PATCH /api/v1/docker/settings`（`requireAdmin` + `requireCSRF`）。读写 `/etc/docker/daemon.json` 白名单字段 `registry-mirrors`、`proxies`、`data-root`、`live-restore`，保留未知键；写入采用临时文件 + `fsync` + `chmod 0644` + 原子重命名并保留 `.bak`；仅在语义有变化时执行 `systemctl restart docker`；重启失败先恢复旧文件，再尽力执行 `systemctl start docker` 恢复服务（恢复成功/失败均在错误信息中说明，仍返回 `DOCKER_RESTART_FAILED`）；`Store.Patch` 用互斥锁串行化并发读-改-写与重启；错误码 `400 DOCKER_SETTINGS_INVALID`、`500 DOCKER_SETTINGS_READ_FAILED`、`500 DOCKER_SETTINGS_APPLY_FAILED`、`500 DOCKER_RESTART_FAILED`；成功修改记录审计 `docker.settings.update`（detail 只含被修改键名）。实现位于 `internal/dockerdaemon` 与 `internal/httpapi/docker_handlers.go`。
 
 ## 数据结构
 
@@ -49,7 +49,7 @@ SQLite 数据表（详见设计文档第 8 节）：
 - 设备信息读取、存储挂载/卸载、网络配置（仅 admin）；
 - 指标 2 秒采样 → WebSocket 推送；1 分钟聚合写 SQLite；
 - 应用包安装 → 校验 manifest → 解压 → 校验 `app-key.json` 授权（Ed25519 离线验签 + `id/name` 绑定，失败 403 且无副作用）→ 若声明 `docker` 权限则校验 `docker` 组与 `/var/run/docker.sock` → 创建专用用户与目录 → 生成 systemd 单元（含 `SupplementaryGroups=docker`）→ 启动 → 注册桌面入口；点击入口经 `/apps/<id>/` 网关加载；
-- Docker 设置读写 → 管理员 `GET/PATCH /api/v1/docker/settings`（PATCH 带 CSRF）→ `dockerdaemon` 校验并原子写 `/etc/docker/daemon.json`（保留未知键）→ 有变化时 `systemctl restart docker`，失败回滚 → 写审计。
+- Docker 设置读写 → 管理员 `GET/PATCH /api/v1/docker/settings`（PATCH 带 CSRF）→ `dockerdaemon` 校验并原子写 `/etc/docker/daemon.json`（保留未知键）→ 有变化时 `systemctl restart docker`，失败回滚旧文件并尽力 `systemctl start docker` 恢复服务 → 写审计。
 
 详细流程与异常处理见设计文档第 6 节。
 
@@ -67,7 +67,7 @@ SQLite 数据表（详见设计文档第 8 节）：
 - 用例文档见 `详细设计/测试设计/用例/ffos.md`。
 - 应用安装授权：Ed25519 离线验签与 `app-key.json` 绑定由 `app-auth` 模块实现，覆盖配置校验、缺失/无效/未配置公钥 403、无安装副作用、版本共用 key 与不追溯存量应用（`internal/apps/appkey*_test.go`、`internal/httpapi/appkey_handlers_test.go`、`internal/config/config_test.go`）。
 - 文件管理安全：固定根 `<data_root>/files`、路径与符号链接逃逸拒绝、普通用户默认无文件权限仅管理员可按用户授予 `rw`/`ro`、历史任意根清理与接口不可用均有 Go 回归测试（`internal/files/service_test.go`、`internal/httpapi/files_handlers_test.go`）与前端测试（`FilesView.test.ts`、`SettingsView.test.ts`）。
-- Docker 权限与设置：manifest v2 `permissions` 校验（v1 禁止、白名单、重复、静态应用、未知权限）、安装前置 `docker` 组/socket 校验与 systemd `SupplementaryGroups=docker`（`internal/apps/docker_permission_test.go`、`internal/apps/manifest_test.go`）；daemon.json 白名单读写/未知键保留/原子写/重启回滚（`internal/dockerdaemon/daemon_test.go`）；设置 API 管理员与 CSRF、字段边界、无变化不重启、审计（`internal/httpapi/docker_handlers_test.go`）；运行 `go test ./internal/apps/... ./internal/httpapi/... ./internal/dockerdaemon/...` 验证。
+- Docker 权限与设置：manifest v2 `permissions` 校验（v1 禁止、白名单、重复、静态应用、未知权限）、安装前置 `docker` 组/socket 校验与 systemd `SupplementaryGroups=docker`（`internal/apps/docker_permission_test.go`、`internal/apps/manifest_test.go`）；daemon.json 白名单读写/未知键保留/原子写/重启失败回滚+恢复启动（成功与失败分支）/并发 Patch 串行化（`internal/dockerdaemon/daemon_test.go`）；设置 API 管理员与 CSRF、字段边界、无变化不重启、审计（`internal/httpapi/docker_handlers_test.go`）；运行 `go test ./internal/apps/... ./internal/httpapi/... ./internal/dockerdaemon/...` 验证。
 
 ## 修改日志
 
@@ -80,6 +80,7 @@ SQLite 数据表（详见设计文档第 8 节）：
 | 2026-12-22 | v0.6 | TASK-004：应用安装增加平台 Ed25519 授权 key 校验（`app_public_key` 配置、`app-key.json` 绑定与 403 错误），安装失败无副作用；补充授权测试与文档 |
 | 2026-12-22 | v0.5 | 全局品牌重命名：执行程序 `ffos`/`ffos-app`、模块 `ffos`、环境变量 `FFOS_*`、身份头 `X-Ffos-*`、Host Bridge `ffos:*`、systemd/专用用户前缀 `ffos-app-`、数据库 `ffos.db` 与全部设计/需求/测试/部署文档统一更新 |
 | 2026-12-23 | v0.7 | 新增 Docker 能力扩展说明：manifest v2 `permissions:["docker"]` 校验与安装前置检查、systemd `SupplementaryGroups=docker`、管理员 `GET/PATCH /api/v1/docker/settings`（daemon.json 白名单原子写、重启回滚与审计） |
+| 2026-12-23 | v0.8 | 最终审查修复：Daemon 重启失败回滚后尽力 `systemctl start docker` 恢复服务并在错误中区分恢复结果；`Store.Patch` 加互斥锁防并发丢失更新；开发指南更正 docker 权限注入机制、schemaVersion 说明，并补充 sandbox 原生对话框限制与 Unix socket 权限要求 |
 
 ## 应用开发接口交付位置
 

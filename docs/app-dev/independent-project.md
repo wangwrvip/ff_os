@@ -208,6 +208,8 @@ make pack
 - 当前契约支持 `schemaVersion: 1`（基础）与 `schemaVersion: 2`（允许 `permissions`，当前仅 `docker`）；`ffos-app` 的 `validate`/`pack` 与服务端使用同一校验规则。
 - 新增字段或命令需先升级 schema 版本并同步 CLI、服务端与 `manifest.schema.json`。
 - 服务应用只监听 `FFOS_APP_SOCKET` 或 `127.0.0.1:$FFOS_APP_PORT`，不得绑定公网地址。
+- 服务应用应把 `FFOS_APP_SOCKET` 的 Unix socket 权限收紧为 `0600`（仅属主可连接）；应用只信任网关注入的 `X-Ffos-*` 身份头，避免本机其他用户绕过网关伪造管理员身份。
+- iframe 应用的桌面 sandbox 不含 `allow-modals`，原生 `alert/confirm/prompt` 被禁用（`confirm` 恒返回 `false`）；确认类交互请使用应用内自定义弹窗。
 - 独立工程只依赖公开契约与自身依赖；不要复制或 import `ffos/internal/*`。
 - TASK-002 SSH 终端应用是按本方式实现的第一个独立工程示例：`apps/ssh-terminal/` 自带
   `go.mod`、`Makefile`、`scripts/pack-app.sh` 与 `manifest.json`。
