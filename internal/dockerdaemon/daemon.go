@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 )
 
@@ -26,7 +27,7 @@ var (
 	ErrReadFailed = errors.New("docker daemon settings read failed")
 	// ErrApplyFailed 表示备份或原子写入 daemon.json 失败。
 	ErrApplyFailed = errors.New("docker daemon settings apply failed")
-	// ErrRestartFailed 表示 systemctl restart docker 失败（已尽力回滚文件）。
+	// ErrRestartFailed 表示 systemctl restart docker 失败（已尽力回滚文件并尝试恢复服务）。
 	ErrRestartFailed = errors.New("docker daemon restart failed")
 )
 
@@ -101,6 +102,9 @@ func (ExecRunner) Run(ctx context.Context, name string, args ...string) ([]byte,
 
 // Store 封装指定 daemon.json 路径的读取、补丁写入与 docker 重启。
 type Store struct {
+	// mu 串行化 Patch 的读-改-写与重启流程，避免并发 PATCH 丢失更新或交错写 .bak。
+	// 只保护写路径；Get 等只读操作无需加锁。
+	mu sync.Mutex
 	// path 是 daemon.json 的绝对或相对路径（测试中通常为临时文件）。
 	path string
 	// runner 是外部命令执行器；为 nil 时回退到 ExecRunner。
@@ -426,12 +430,17 @@ func (s *Store) rollback(old fileState) error {
 // Patch 校验并部分更新 daemon.json。
 // 语义无变化时直接返回 changed=false，不写文件、不备份、不重启 docker，
 // 但会只读查询 is-active 以返回与 GET 一致的真实状态；
-// 有变化时备份 .bak、原子写入并重启 docker，重启失败则回滚并返回 ErrRestartFailed。
+// 有变化时备份 .bak、原子写入并重启 docker，重启失败则回滚文件并尽力重新启动 docker，
+// 无论恢复是否成功都返回 ErrRestartFailed（因为请求的修改未生效）。
 func (s *Store) Patch(ctx context.Context, p Patch) (settings Settings, status Status, changed bool, err error) {
-	// 参数校验必须先于任何文件读写。
+	// 参数校验必须先于任何文件读写，且无需持锁。
 	if err := validatePatch(p); err != nil {
 		return Settings{}, Status{}, false, err
 	}
+	// 串行化读-改-写、备份与重启，避免并发 Patch 互相覆盖或交错写 .bak。
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	old, err := s.readState()
 	if err != nil {
 		return Settings{}, Status{}, false, err
@@ -472,7 +481,13 @@ func (s *Store) Patch(ctx context.Context, p Patch) (settings Settings, status S
 		if rbErr := s.rollback(old); rbErr != nil {
 			return Settings{}, Status{}, false, fmt.Errorf("%w: %v（回滚失败: %v）", ErrRestartFailed, restartErr, rbErr)
 		}
-		return Settings{}, Status{}, false, fmt.Errorf("%w: %v", ErrRestartFailed, restartErr)
+		// 文件已恢复旧配置，但失败的 restart 可能已把 docker 停掉；
+		// 尽力执行 systemctl start docker 恢复服务（同一 runner 与 ctx）。
+		if _, startErr := s.commandRunner().Run(ctx, "systemctl", "start", "docker"); startErr != nil {
+			return Settings{}, Status{}, false, fmt.Errorf("%w: %v（已恢复旧配置，但重新启动 docker 失败: %v）", ErrRestartFailed, restartErr, startErr)
+		}
+		// 恢复成功仍返回错误：请求的新配置未生效，调用方应告知保存失败。
+		return Settings{}, Status{}, false, fmt.Errorf("%w: %v（已恢复旧配置并已启动 docker）", ErrRestartFailed, restartErr)
 	}
 	return after, s.status(ctx), true, nil
 }

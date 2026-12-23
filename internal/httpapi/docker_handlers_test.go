@@ -31,7 +31,9 @@ type fakeDockerDaemonRunner struct {
 	active bool
 	// restartErr 非 nil 时 systemctl restart docker 返回该错误。
 	restartErr error
-	// calls 按调用顺序记录全部命令，用于验证 is-active 与 restart 的调用次数。
+	// startErr 非 nil 时 systemctl start docker 返回该错误。
+	startErr error
+	// calls 按调用顺序记录全部命令，用于验证 is-active、restart 与 start 的调用次数。
 	calls []dockerRunnerCall
 }
 
@@ -51,6 +53,11 @@ func (f *fakeDockerDaemonRunner) Run(_ context.Context, name string, args ...str
 				return nil, f.restartErr
 			}
 			return nil, nil
+		case "start":
+			if f.startErr != nil {
+				return nil, f.startErr
+			}
+			return nil, nil
 		}
 	}
 	return nil, fmt.Errorf("unexpected command %s %v", name, args)
@@ -61,6 +68,17 @@ func (f *fakeDockerDaemonRunner) restartCalls() int {
 	count := 0
 	for _, call := range f.calls {
 		if call.name == "systemctl" && len(call.args) >= 2 && call.args[0] == "restart" && call.args[1] == "docker" {
+			count++
+		}
+	}
+	return count
+}
+
+// startCalls 返回 systemctl start docker 的调用次数。
+func (f *fakeDockerDaemonRunner) startCalls() int {
+	count := 0
+	for _, call := range f.calls {
+		if call.name == "systemctl" && len(call.args) >= 2 && call.args[0] == "start" && call.args[1] == "docker" {
 			count++
 		}
 	}
@@ -425,6 +443,10 @@ func TestDockerSettingsPatchRestartFailure(t *testing.T) {
 	}
 	if count := runner.restartCalls(); count != 1 {
 		t.Errorf("restart calls = %d, want 1", count)
+	}
+	// 重启失败后应尽力执行 systemctl start docker 恢复服务。
+	if count := runner.startCalls(); count != 1 {
+		t.Errorf("start calls = %d, want 1", count)
 	}
 
 	// 失败路径同样写审计：result=fail，detail 仅键名。

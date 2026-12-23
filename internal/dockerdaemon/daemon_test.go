@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -49,9 +50,36 @@ func (f *fakeRunner) restartCalls() int {
 	return count
 }
 
+// startCalls 统计针对 systemctl start docker 的调用次数。
+func (f *fakeRunner) startCalls() int {
+	count := 0
+	for _, call := range f.calls {
+		if call.name == "systemctl" && strings.Join(call.args, " ") == "start docker" {
+			count++
+		}
+	}
+	return count
+}
+
+// commandSequence 返回按顺序格式化的命令列表（如 "systemctl restart docker"），便于断言调用顺序。
+func (f *fakeRunner) commandSequence() []string {
+	out := make([]string, 0, len(f.calls))
+	for _, call := range f.calls {
+		out = append(out, call.name+" "+strings.Join(call.args, " "))
+	}
+	return out
+}
+
 // systemctlResponder 返回一个模拟 systemd 的响应函数：
-// is-active docker 返回给定输出，restart docker 返回给定错误，其它命令视为意外调用。
+// is-active docker 返回给定输出，restart docker 返回给定错误，start docker 默认成功，
+// 其它命令视为意外调用。
 func systemctlResponder(activeOutput string, restartErr error) func(name string, args []string) ([]byte, error) {
+	return systemctlResponderWithStart(activeOutput, restartErr, nil)
+}
+
+// systemctlResponderWithStart 与 systemctlResponder 类似，但可单独控制 start docker 的返回错误，
+// 用于覆盖重启失败后的服务恢复成功与失败两条路径。
+func systemctlResponderWithStart(activeOutput string, restartErr, startErr error) func(name string, args []string) ([]byte, error) {
 	return func(name string, args []string) ([]byte, error) {
 		command := name + " " + strings.Join(args, " ")
 		switch command {
@@ -60,6 +88,11 @@ func systemctlResponder(activeOutput string, restartErr error) func(name string,
 		case "systemctl restart docker":
 			if restartErr != nil {
 				return nil, restartErr
+			}
+			return nil, nil
+		case "systemctl start docker":
+			if startErr != nil {
+				return nil, startErr
 			}
 			return nil, nil
 		default:
@@ -460,7 +493,8 @@ func TestPatchInvalidExistingJSONReturnsReadFailed(t *testing.T) {
 	}
 }
 
-// TestPatchRestartFailureRollsBack 验证已有文件时重启失败会恢复旧内容并返回 ErrRestartFailed。
+// TestPatchRestartFailureRollsBack 验证已有文件时重启失败会恢复旧内容、
+// 随后尽力执行 systemctl start docker 恢复服务，并返回 ErrRestartFailed。
 func TestPatchRestartFailureRollsBack(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "daemon.json")
 	original := `{"log-driver":"json-file","registry-mirrors":["old"]}`
@@ -479,12 +513,56 @@ func TestPatchRestartFailureRollsBack(t *testing.T) {
 	if got := readTestFile(t, path); got != original {
 		t.Errorf("file content after rollback = %q, want original %q", got, original)
 	}
-	if runner.restartCalls() != 1 {
-		t.Errorf("restart calls = %d, want 1", runner.restartCalls())
+	if runner.restartCalls() != 1 || runner.startCalls() != 1 {
+		t.Errorf("restart/start calls = %d/%d, want 1/1 (calls=%v)", runner.restartCalls(), runner.startCalls(), runner.commandSequence())
+	}
+	wantSeq := []string{"systemctl restart docker", "systemctl start docker"}
+	if got := runner.commandSequence(); !reflect.DeepEqual(got, wantSeq) {
+		t.Errorf("command sequence = %v, want %v", got, wantSeq)
+	}
+	if !strings.Contains(err.Error(), "已恢复旧配置并已启动 docker") || !strings.Contains(err.Error(), "restart boom") {
+		t.Errorf("error message = %q, want both restart failure and recovery-success text", err.Error())
 	}
 }
 
-// TestPatchRestartFailureAfterEmptyConfig 验证原文件不存在时 Patch 重启失败会删除新建文件。
+// TestPatchRestartFailureStartFails 验证重启失败后文件回滚成功但 systemctl start docker 也失败时，
+// 错误信息同时包含重启错误与启动错误，且文件仍保持旧内容。
+func TestPatchRestartFailureStartFails(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "daemon.json")
+	original := `{"log-driver":"json-file","registry-mirrors":["old"]}`
+	writeTestFile(t, path, original)
+	runner := &fakeRunner{respond: systemctlResponderWithStart(
+		"active\n",
+		errors.New("restart boom"),
+		errors.New("start boom"),
+	)}
+	store := New(path, runner)
+
+	mirrors := []string{"https://mirror.example.com"}
+	_, _, changed, err := store.Patch(context.Background(), Patch{RegistryMirrors: &mirrors})
+	if !errors.Is(err, ErrRestartFailed) {
+		t.Fatalf("Patch err = %v, want ErrRestartFailed", err)
+	}
+	if changed {
+		t.Errorf("changed = true, want false on failure")
+	}
+	if got := readTestFile(t, path); got != original {
+		t.Errorf("file content after rollback = %q, want original %q", got, original)
+	}
+	wantSeq := []string{"systemctl restart docker", "systemctl start docker"}
+	if got := runner.commandSequence(); !reflect.DeepEqual(got, wantSeq) {
+		t.Errorf("command sequence = %v, want %v", got, wantSeq)
+	}
+	msg := err.Error()
+	for _, want := range []string{"restart boom", "start boom", "已恢复旧配置", "重新启动 docker 失败"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("error message = %q, want substring %q", msg, want)
+		}
+	}
+}
+
+// TestPatchRestartFailureAfterEmptyConfig 验证原文件不存在时 Patch 重启失败会删除新建文件，
+// 并仍尝试 systemctl start docker 恢复服务。
 func TestPatchRestartFailureAfterEmptyConfig(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "daemon.json")
 	runner := &fakeRunner{respond: systemctlResponder("active\n", errors.New("restart boom"))}
@@ -500,5 +578,56 @@ func TestPatchRestartFailureAfterEmptyConfig(t *testing.T) {
 	}
 	if _, statErr := os.Stat(path); !errors.Is(statErr, os.ErrNotExist) {
 		t.Errorf("daemon.json should be removed after rollback, stat err = %v", statErr)
+	}
+	wantSeq := []string{"systemctl restart docker", "systemctl start docker"}
+	if got := runner.commandSequence(); !reflect.DeepEqual(got, wantSeq) {
+		t.Errorf("command sequence = %v, want %v", got, wantSeq)
+	}
+}
+
+// TestPatchConcurrentNoLostUpdate 验证并发 Patch 不会因读-改-写竞争丢失更新：
+// 同时提交 registryMirrors 与 liveRestore 两个不同字段后，最终文件应同时包含两者。
+func TestPatchConcurrentNoLostUpdate(t *testing.T) {
+	for round := 0; round < 10; round++ {
+		path := filepath.Join(t.TempDir(), "daemon.json")
+		writeTestFile(t, path, `{}`)
+		runner := &fakeRunner{respond: systemctlResponder("active\n", nil)}
+		store := New(path, runner)
+
+		mirrors := []string{"https://mirror.example.com"}
+		liveRestore := true
+		patches := []Patch{
+			{RegistryMirrors: &mirrors},
+			{LiveRestore: &liveRestore},
+		}
+		var wg sync.WaitGroup
+		errCh := make(chan error, len(patches))
+		for _, p := range patches {
+			wg.Add(1)
+			go func(patch Patch) {
+				defer wg.Done()
+				_, _, _, err := store.Patch(context.Background(), patch)
+				errCh <- err
+			}(p)
+		}
+		wg.Wait()
+		close(errCh)
+		for err := range errCh {
+			if err != nil {
+				t.Fatalf("round %d concurrent Patch: %v", round, err)
+			}
+		}
+
+		final := readTestJSONMap(t, path)
+		if _, ok := final["registry-mirrors"]; !ok {
+			t.Fatalf("round %d lost registry-mirrors: %v", round, final)
+		}
+		if _, ok := final["live-restore"]; !ok {
+			t.Fatalf("round %d lost live-restore: %v", round, final)
+		}
+		// 两次变更都应串行执行 restart（防止 .bak 与重启交错）。
+		if runner.restartCalls() != 2 {
+			t.Fatalf("round %d restart calls = %d, want 2", round, runner.restartCalls())
+		}
 	}
 }
