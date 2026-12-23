@@ -343,7 +343,8 @@ func TestPatchDuplicateProxiesReplaced(t *testing.T) {
 	}
 }
 
-// TestPatchNoChangeSkipsRestart 验证提交与现值语义相同的配置时不写文件、不备份、不调用 runner。
+// TestPatchNoChangeSkipsRestart 验证提交与现值语义相同的配置时不写文件、不备份、不重启 docker，
+// 但仍只读查询 is-active 以返回真实状态。
 func TestPatchNoChangeSkipsRestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "daemon.json")
 	original := `{"log-driver":"json-file","registry-mirrors":["https://mirror.example.com"],"live-restore":true}`
@@ -363,14 +364,20 @@ func TestPatchNoChangeSkipsRestart(t *testing.T) {
 	if changed {
 		t.Errorf("changed = true, want false")
 	}
-	if status.Active {
-		t.Errorf("status.Active = true, want zero value when no change")
+	if !status.Active {
+		t.Errorf("status.Active = false, want true from is-active responder")
 	}
 	if !reflect.DeepEqual(settings.RegistryMirrors, mirrors) || !settings.LiveRestore {
 		t.Errorf("settings = %+v, want current values", settings)
 	}
-	if len(runner.calls) != 0 {
-		t.Errorf("runner calls = %+v, want none", runner.calls)
+	if runner.restartCalls() != 0 {
+		t.Errorf("restart calls = %d, want 0 (calls=%+v)", runner.restartCalls(), runner.calls)
+	}
+	if len(runner.calls) != 1 {
+		t.Fatalf("runner calls = %+v, want only is-active", runner.calls)
+	}
+	if got := runner.calls[0].name + " " + strings.Join(runner.calls[0].args, " "); got != "systemctl is-active docker" {
+		t.Errorf("runner call = %q, want systemctl is-active docker", got)
 	}
 	if got := readTestFile(t, path); got != original {
 		t.Errorf("file content = %q, want unchanged %q", got, original)
@@ -399,11 +406,15 @@ func TestPatchValidation(t *testing.T) {
 		{"mirror ftp scheme", mirrorPatch([]string{"ftp://mirror.example.com"})},
 		{"mirror missing scheme", mirrorPatch([]string{"mirror.example.com"})},
 		{"mirror missing host", mirrorPatch([]string{"https://"})},
+		{"mirror whitespace", mirrorPatch([]string{"https://mirror.example.com/a b"})},
+		{"mirror control char", mirrorPatch([]string{"https://mirror.example.com/\n"})},
 		{"mirror too many", mirrorPatch(tooManyMirrors)},
 		{"dataRoot relative", dataRootPatch("var/lib/docker")},
 		{"dataRoot contains dotdot", dataRootPatch("/var/lib/../docker")},
 		{"dataRoot leading dotdot", dataRootPatch("../docker")},
 		{"dataRoot empty", dataRootPatch("")},
+		{"dataRoot control char", dataRootPatch("/var/lib/docker\n")},
+		{"dataRoot tab", dataRootPatch("/var/lib/docker\tdata")},
 		{"proxy ftp scheme", proxyPatch(Proxies{HTTPProxy: "ftp://proxy:8080"})},
 		{"proxy missing host", proxyPatch(Proxies{HTTPSProxy: "https://"})},
 		{"proxy socks4 scheme", proxyPatch(Proxies{HTTPProxy: "socks4://proxy:1080"})},

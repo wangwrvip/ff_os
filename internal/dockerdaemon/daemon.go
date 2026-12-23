@@ -247,8 +247,14 @@ func validatePatch(p Patch) error {
 	return nil
 }
 
-// validateHTTPURL 要求镜像源是带 host 的 http/https URL。
+// validateHTTPURL 要求镜像源是带 host 的 http/https URL，且不含空白或控制字符。
 func validateHTTPURL(raw, field string) error {
+	// url.Parse 会接受路径中的普通空格（如 "https://host/a b"），因此需先显式拒绝空白与控制字符。
+	for _, r := range raw {
+		if unicode.IsSpace(r) || unicode.IsControl(r) {
+			return fmt.Errorf("%w: %s 不能包含空白或控制字符", ErrInvalid, field)
+		}
+	}
 	parsed, err := url.Parse(raw)
 	if err != nil {
 		return fmt.Errorf("%w: %s 非法 URL: %v", ErrInvalid, field, err)
@@ -280,10 +286,16 @@ func validateProxyURL(raw, field string) error {
 	return nil
 }
 
-// validateDataRoot 要求数据根目录为非空、已规范化且不含 .. 的绝对路径。
+// validateDataRoot 要求数据根目录为非空、已规范化、不含控制字符且不含 .. 的绝对路径。
 func validateDataRoot(raw string) error {
 	if raw == "" {
 		return fmt.Errorf("%w: dataRoot 不能为空", ErrInvalid)
+	}
+	// 控制字符（含换行、制表符等）不允许出现在路径中，避免写入异常配置。
+	for _, r := range raw {
+		if unicode.IsControl(r) {
+			return fmt.Errorf("%w: dataRoot 不能包含控制字符", ErrInvalid)
+		}
 	}
 	if !filepath.IsAbs(raw) {
 		return fmt.Errorf("%w: dataRoot 必须是绝对路径", ErrInvalid)
@@ -412,7 +424,8 @@ func (s *Store) rollback(old fileState) error {
 }
 
 // Patch 校验并部分更新 daemon.json。
-// 语义无变化时直接返回 changed=false 且不调用任何外部命令；
+// 语义无变化时直接返回 changed=false，不写文件、不备份、不重启 docker，
+// 但会只读查询 is-active 以返回与 GET 一致的真实状态；
 // 有变化时备份 .bak、原子写入并重启 docker，重启失败则回滚并返回 ErrRestartFailed。
 func (s *Store) Patch(ctx context.Context, p Patch) (settings Settings, status Status, changed bool, err error) {
 	// 参数校验必须先于任何文件读写。
@@ -434,9 +447,9 @@ func (s *Store) Patch(ctx context.Context, p Patch) (settings Settings, status S
 	if err != nil {
 		return Settings{}, Status{}, false, err
 	}
-	// 语义比较相同则视为无变化：不写文件、不备份、也不重启 docker。
+	// 语义比较相同则视为无变化：不写文件、不备份、不重启 docker，仅只读查询服务状态。
 	if settingsEqual(before, after) {
-		return before, Status{}, false, nil
+		return before, s.status(ctx), false, nil
 	}
 
 	newContent, err := json.MarshalIndent(old.entries, "", "  ")
