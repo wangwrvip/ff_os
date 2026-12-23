@@ -32,14 +32,14 @@ myapp.opkg（tar.gz）
 | `version` | 是 | 应用版本号，如 `1.0.0`。 |
 | `description` | 否 | 一句话说明。 |
 | `icon` | 是 | 相对包根的图标路径，不得为绝对路径或包含 `..`。 |
-
-桌面与应用中心显示图标时由 ffos 通过 `GET /api/v1/apps/<id>/icon` 读取并返回安装目录中 `icon` 指向的文件（静态/服务应用均适用）；应用后端无需在自身 HTTP 服务中额外托管图标文件。
 | `publisher` | 否 | 发布者标识（团队/合作伙伴）。 |
 | `homepage` | 否 | 可选主页地址。 |
 | `trust` | 否 | 第一版仅支持 `"trusted"`（缺省即 `trusted`）。 |
 | `entry` | 是 | `{ "type": "iframe" \| "url", "path": "/" }`。`iframe` 在桌面窗口打开 `/apps/<id><path>`；`url` 在新标签页打开。`path` 缺省 `/`，必须以 `/` 开头且不含 `..`。 |
 | `service` | 否 | 存在即服务应用：`command` 为 argv 数组，首项是相对安装目录的可执行路径，参数不可包含空白或控制字符，可用 `${FFOS_APP_*}` 占位符；`upstream.kind` 为 `unix`（缺省）或 `tcp`。 |
 | `permissions` | 否 | 非空权限仅 `schemaVersion: 2` 允许，且声明时必须同时提供 `service`。特权权限数组，元素不可重复，当前仅支持 `"docker"`：声明后由 systemd 单元注入 `After=network.target docker.service` 与 `SupplementaryGroups=docker`（不修改系统用户组数据库），使应用进程获得 `/var/run/docker.sock` 访问权限。系统要求：宿主机存在 `docker` 组且 `/var/run/docker.sock` 为可达的 Unix socket，否则安装返回 409 `APP_DOCKER_UNAVAILABLE`。`schemaVersion: 1` 出现非空数组即非法；空数组视同未声明。 |
+
+桌面与应用中心显示图标时由 ffos 通过 `GET /api/v1/apps/<id>/icon` 读取并返回安装目录中 `icon` 指向的文件（静态/服务应用均适用）；应用后端无需在自身 HTTP 服务中额外托管图标文件。
 
 示例（带服务，schemaVersion 1）：
 
