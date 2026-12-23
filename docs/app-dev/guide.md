@@ -39,7 +39,7 @@ myapp.opkg（tar.gz）
 | `trust` | 否 | 第一版仅支持 `"trusted"`（缺省即 `trusted`）。 |
 | `entry` | 是 | `{ "type": "iframe" \| "url", "path": "/" }`。`iframe` 在桌面窗口打开 `/apps/<id><path>`；`url` 在新标签页打开。`path` 缺省 `/`，必须以 `/` 开头且不含 `..`。 |
 | `service` | 否 | 存在即服务应用：`command` 为 argv 数组，首项是相对安装目录的可执行路径，参数不可包含空白或控制字符，可用 `${FFOS_APP_*}` 占位符；`upstream.kind` 为 `unix`（缺省）或 `tcp`。 |
-| `permissions` | 否 | 仅 `schemaVersion: 2` 允许，且声明时必须同时提供 `service`。特权权限数组，元素不可重复，当前仅支持 `"docker"`（安装后将应用运行用户加入 `docker` 组以访问 `/var/run/docker.sock`）。`schemaVersion: 1` 出现该字段即非法；空数组视同未声明。 |
+| `permissions` | 否 | 非空权限仅 `schemaVersion: 2` 允许，且声明时必须同时提供 `service`。特权权限数组，元素不可重复，当前仅支持 `"docker"`（安装后将应用运行用户加入 `docker` 组以访问 `/var/run/docker.sock`）。`schemaVersion: 1` 出现非空数组即非法；空数组视同未声明。 |
 
 示例（带服务，schemaVersion 1）：
 

@@ -109,7 +109,7 @@ ffos-app sign --key <platform.key> --manifest <manifest.json> [--out <dir|file.j
 `ffos-app validate <app-dir>` 与服务端使用同一套 manifest 规则（`apps.ParseManifest`/`ValidateManifest`）：
 
 - `manifest.json` 存在且无未知字段，`schemaVersion` 必须为 `1` 或 `2`，`id`/`name`/`version`/`icon`/`entry`/`trust` 合法；
-- 权限规则：`schemaVersion: 1` 不允许出现 `permissions`；`schemaVersion: 2` 的 `permissions` 仅支持 `["docker"]`，不可重复，且声明时必须同时带 `service`；空数组视同未声明；
+- 权限规则：`schemaVersion: 1` 不允许非空 `permissions`；`schemaVersion: 2` 的 `permissions` 仅支持 `["docker"]`，不可重复，且声明时必须同时带 `service`；空数组视同未声明（v1/v2 均允许，不触发 `service` 要求）；
 - `icon` 为包内相对路径且对应常规文件，解析符号链接后不得逃出应用目录；
 - 静态应用（无 `service`）必须存在 `ui/index.html`；
 - 服务应用 `service.command[0]` 必须是包内存在且具有执行权限的常规文件；

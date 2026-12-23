@@ -102,7 +102,7 @@
     "permissions": {
       "type": "array",
       "uniqueItems": true,
-      "description": "可选；应用声明的特权权限列表，仅 schemaVersion 2 允许，且声明时必须同时提供 service。当前仅支持 docker（安装后将应用用户加入 docker 组以访问 /var/run/docker.sock）；空数组视同未声明。",
+      "description": "可选；应用声明的特权权限列表。非空数组仅 schemaVersion 2 允许，且声明时必须同时提供 service；当前仅支持 docker（安装后将应用用户加入 docker 组以访问 /var/run/docker.sock）；空数组视同未声明。",
       "items": {
         "type": "string",
         "enum": ["docker"]
@@ -112,6 +112,7 @@
   "allOf": [
     {
       "if": {
+        "required": ["permissions"],
         "properties": {
           "schemaVersion": {
             "const": 1
@@ -119,14 +120,21 @@
         }
       },
       "then": {
-        "not": {
-          "required": ["permissions"]
+        "properties": {
+          "permissions": {
+            "maxItems": 0
+          }
         }
       }
     },
     {
       "if": {
-        "required": ["permissions"]
+        "required": ["permissions"],
+        "properties": {
+          "permissions": {
+            "minItems": 1
+          }
+        }
       },
       "then": {
         "required": ["service"]
