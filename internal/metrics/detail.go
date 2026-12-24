@@ -15,7 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// 资源监视器采样器的两个时间阈值。
+// 资源管理器采样器的两个时间阈值。
 const (
 	// baselineMaxAge 是基线的最长有效时间（秒数由 baselineWindow 换算）：距上次采样超过它，
 	// 两次累计值的差已不能代表「当前」速率，按无基线处理（速率为 0，本次累计值成为新基线）。
@@ -70,8 +70,10 @@ type Disk struct {
 	ReadBps  float64 `json:"readBps"`
 	WriteBps float64 `json:"writeBps"`
 	BusyPct  float64 `json:"busyPct"`
-	// Tracked 表示设备能在 /proc/diskstats 中按名字找到（去掉 /dev/ 前缀后的同名设备）。
-	// LVM、加密卷等映射设备在 diskstats 里是 dm-N 之类的名字，对不上，因此不跟踪。
+	// Tracked 表示能在 /proc/diskstats 中找到该挂载点对应的设备并算出速率。
+	// 普通分区按去掉 /dev/ 前缀后的同名设备查找；LVM、加密卷等设备映射在 diskstats 中叫 dm-N，
+	// 经 /sys/block/<dm-N>/dm/name 里的卷名对上挂载源（/dev/mapper/<卷名>、/dev/<vg>/<lv> 或直接 /dev/dm-N），
+	// 对不上时保持不跟踪。
 	Tracked bool `json:"tracked"`
 }
 
@@ -88,7 +90,7 @@ type NIC struct {
 	Virtual bool `json:"virtual"`
 }
 
-// Detail 是资源监视器「性能」页一次按需采样的完整结果，直接作为 /api/v1/resmon/summary 的 JSON。
+// Detail 是资源管理器「性能」页一次按需采样的完整结果，直接作为 /api/v1/resmon/summary 的 JSON。
 type Detail struct {
 	Hostname     string        `json:"hostname"`
 	UptimeSec    uint64        `json:"uptimeSec"`
@@ -104,7 +106,7 @@ type Detail struct {
 	Temperatures []Temperature `json:"temperatures"`
 }
 
-// Process 描述一个进程在资源监视器「进程」页里的一行。只包含可执行文件名，不含命令行参数。
+// Process 描述一个进程在资源管理器「进程」页里的一行。只包含可执行文件名，不含命令行参数。
 type Process struct {
 	PID int32 `json:"pid"`
 	// Name 是 /proc/<pid>/stat 里的 comm（可执行文件名，最长 15 字符，可能含空格与括号）。
@@ -130,7 +132,7 @@ type ProcessList struct {
 	Processes []Process `json:"processes"`
 }
 
-// DetailSampler 是资源监视器的按需采样器：只在 Sample 与 Processes 被调用时读取 /proc 与 /sys，
+// DetailSampler 是资源管理器的按需采样器：只在 Sample 与 Processes 被调用时读取 /proc 与 /sys，
 // 不启动后台协程，没有全局状态。两个方法各自保存上一次的累计值与时间用于差分，互不影响；
 // 由同一把互斥锁串行化采样与基线更新，可并发调用。
 type DetailSampler struct {
@@ -443,12 +445,19 @@ func (s *DetailSampler) collectDisks(elapsed float64, prev map[string]diskCounte
 		name := strings.TrimPrefix(device, "/dev/")
 		item := Disk{Device: name, Mount: mount}
 		item.Total, item.Used = statfsCapacity(s.root, mount)
-		if cur, ok := stats[name]; ok {
+		// 先按同名设备找（普通分区、直接写 /dev/dm-N 的挂载源）；找不到再经 dm/name 对应设备映射。
+		statsKey := name
+		if _, ok := stats[name]; !ok {
+			if mapped, ok := s.mapperDevice(name); ok {
+				statsKey = mapped
+			}
+		}
+		if cur, ok := stats[statsKey]; ok {
 			item.Tracked = true
-			if p, hasPrev := prev[name]; hasPrev {
+			if p, hasPrev := prev[statsKey]; hasPrev {
 				item.ReadBps, item.WriteBps, item.BusyPct = cur.rate(p, elapsed)
 			}
-			next[name] = cur
+			next[statsKey] = cur
 		}
 		disks = append(disks, item)
 	}
@@ -459,6 +468,67 @@ func (s *DetailSampler) collectDisks(elapsed float64, prev map[string]diskCounte
 		return disks[i].Device < disks[j].Device
 	})
 	return disks, next
+}
+
+// mapperDevice 把挂载源（去掉 /dev/ 前缀后的名字）对应到 /proc/diskstats 中的设备名（如 dm-1）。
+// 用途：LVM、加密卷等映射设备的挂载源是 /dev/mapper/<卷名> 或 /dev/<vg>/<lv>，在 diskstats 里却是 dm-N；
+//
+//	/sys/block/<dm-N>/dm/name 记录了卷名；LVM 的卷名把 / 写成 -（/dev/vg/lv 的卷名是 vg-lv）。
+//
+// 参数：name — 挂载源去掉 /dev/ 前缀后的名字，例如 mapper/vg-lv、vg/lv、dm-1。
+// 返回：diskstats 里的设备名与 true；没有对上时返回空串与 false。
+// 错误：无。/sys/block 读不到时返回 false（退回不跟踪）。
+// 注意：只在按同名设备找不到时才调用，普通分区不会走到这里。
+func (s *DetailSampler) mapperDevice(name string) (string, bool) {
+	// 候选卷名：/dev/mapper/<卷名> 去掉前缀即卷名本身；/dev/<vg>/<lv> 的卷名把这几段用 - 连起来（LVM 的 / 写成 -）。
+	// 例如 mapper/vg0-lv_root -> vg0-lv_root；vg0/lv_root -> vg0-lv_root。直接写 dm-N 的情况同名查找已经命中。
+	var candidates []string
+	if rest, ok := strings.CutPrefix(name, "mapper/"); ok {
+		candidates = append(candidates, rest)
+	}
+	if strings.Contains(name, "/") {
+		candidates = append(candidates, strings.ReplaceAll(name, "/", "-"))
+	}
+	if len(candidates) == 0 {
+		return "", false
+	}
+	want := make(map[string]bool, len(candidates))
+	for _, c := range candidates {
+		if c != "" {
+			want[c] = true
+		}
+	}
+	entries, err := os.ReadDir(s.rootPath("/sys/block"))
+	if err != nil {
+		return "", false
+	}
+	for _, e := range entries {
+		devName, ok := s.blockMapperName(e.Name())
+		if !ok || !want[devName] {
+			continue
+		}
+		return e.Name(), true
+	}
+	return "", false
+}
+
+// blockMapperName 返回某个块设备在 diskstats 中的设备名（如 dm-1）对应的设备映射卷名。
+// 参数：dev — /sys/block 下的目录名，例如 dm-1。
+// 返回：/sys/block/<dev>/dm/name 的内容（去掉首尾空白）与 true；文件不存在或为空时返回空串与 false。
+// 错误：无。
+// 注意：dm/name 里的卷名来自内核，LVM 的 / 写成 -（例如 vg0-lv_root）；加密卷（dm-crypt）的条目通常没有这道信息，
+//
+//	写自定义卷名或以 dm-* 直接挂载时不依赖它。
+func (s *DetailSampler) blockMapperName(dev string) (string, bool) {
+	data, err := os.ReadFile(s.rootPath(filepath.Join("/sys/block", dev, "dm/name")))
+	if err != nil {
+		return "", false
+	}
+	name := strings.TrimSpace(string(data))
+	if name == "" {
+		return "", false
+	}
+	return name, true
 }
 
 // collectNetworks 解析 /proc/net/dev 并按与上一次的差分计算收发速率，跳过 lo；每张网卡附带是否虚拟的标志。
@@ -887,7 +957,7 @@ func parseDiskstatsDetail(path string) map[string]diskCounters {
 }
 
 // statfsCapacity 计算挂载点的总容量与已用量（字节）。
-// 用途：与现有采集器的口径一致，保证「状态监控」与「资源监视器」显示同一个容量。
+// 用途：与现有采集器的口径一致，保证「状态监控」与「资源管理器」显示同一个容量。
 // 参数：root — 采样器的根目录；mount — 挂载点。
 // 返回：总量与已用量；取不到时都为 0。
 // 错误：无。

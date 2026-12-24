@@ -224,7 +224,7 @@ expect 404 "被关闭的应用（状态监控）的接口"
 req GET /api/v1/files/roots ""
 expect 200 "仍然启用的应用（文件管理）的接口"
 req GET /api/v1/resmon/summary ""
-expect 200 "仍然启用的应用（资源监视器）的接口"
+expect 200 "仍然启用的应用（资源管理器）的接口"
 stop_ffos
 
 # 8) 会触发构建的脚本忽略本地 .config：在仓库根放一份裁剪配置后运行集成冒烟，应按全量构建并通过。

@@ -111,7 +111,7 @@ func WithDockerDaemon(store *dockerdaemon.Store) ServerOption {
 	}
 }
 
-// WithResmon 注入资源监视器的按需采样器（nil 时忽略：应用启用时保留 initAppServices 构造的默认实例）。
+// WithResmon 注入资源管理器的按需采样器（nil 时忽略：应用启用时保留 initAppServices 构造的默认实例）。
 // 测试用它指向假的 /proc 根目录，避免读取测试机的真实数据。
 func WithResmon(sampler *metrics.DetailSampler) ServerOption {
 	return func(s *Server) {
@@ -196,7 +196,7 @@ func (s *Server) initAppServices(dataRoot string) {
 			s.hub = metrics.NewHub()
 		}
 	}
-	// 资源监视器只按请求采样，没有后台任务，所以只有一个采样器实例；它与状态监控互不依赖。
+	// 资源管理器只按请求采样，没有后台任务，所以只有一个采样器实例；它与状态监控互不依赖。
 	if s.internalApps.Enabled("resource-manager") && s.resmon == nil {
 		s.resmon = metrics.NewDetailSampler(metrics.Options{})
 	}
@@ -322,7 +322,7 @@ func (s *Server) registerMetricsRoutes() {
 	s.mux.HandleFunc("GET /api/v1/ws", s.requireUser(s.handleWS))
 }
 
-// registerResmonRoutes 注册资源监视器应用的路由（只读）。
+// registerResmonRoutes 注册资源管理器应用的路由（只读）。
 // 性能数据登录即可查看；进程列表仅管理员——进程名会暴露设备上运行着哪些服务，普通用户用不到。
 func (s *Server) registerResmonRoutes() {
 	s.mux.HandleFunc("GET /api/v1/resmon/summary", s.requireUser(s.handleResmonSummary))

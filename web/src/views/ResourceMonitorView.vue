@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 资源监视器主视图（内置应用 resource-manager，TASK-005）。
+ * 资源管理器主视图（内置应用 resource-manager，TASK-005）。
  * - 顶层分区「性能」（默认）与「进程」；
  * - 性能下四个子标签：概览（默认）、CPU、内存、网络，共享同一个 summary 轮询（3 秒），数据通过 props 下发；
  * - processes 轮询仅在「进程」分区激活时运行，且当前用户不是管理员时不请求、直接显示提示；
@@ -96,7 +96,7 @@ const processesError = processesPolling.error
 <template>
   <section class="resource-monitor-view" data-testid="resource-monitor-view">
     <header class="resmon-header">
-      <h2>资源监视器</h2>
+      <h2>资源管理器</h2>
       <nav class="section-tabs" aria-label="顶层分区">
         <button
           v-for="s in SECTIONS"

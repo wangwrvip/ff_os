@@ -2,7 +2,7 @@
   { "id": "files", "title": "文件管理", "icon": "📁", "view": "web/src/views/FilesView.vue", "width": 960, "height": 620, "adminOnly": false },
   { "id": "devices", "title": "设备管理", "icon": "🖥", "view": "web/src/views/DeviceView.vue", "width": 920, "height": 640, "adminOnly": false },
   { "id": "metrics", "title": "状态监控", "icon": "📈", "view": "web/src/views/MetricsView.vue", "width": 900, "height": 620, "adminOnly": false },
-  { "id": "resource-manager", "title": "资源监视器", "icon": "📊", "view": "web/src/views/ResourceMonitorView.vue", "width": 1120, "height": 700, "adminOnly": false },
+  { "id": "resource-manager", "title": "资源管理器", "icon": "📊", "view": "web/src/views/ResourceMonitorView.vue", "width": 1120, "height": 700, "adminOnly": false },
   { "id": "apps", "title": "应用中心", "icon": "🧩", "view": "web/src/views/AppsView.vue", "width": 900, "height": 620, "adminOnly": false },
   { "id": "settings", "title": "系统设置", "icon": "⚙", "view": "web/src/views/SettingsView.vue", "width": 920, "height": 640, "adminOnly": false }
 ]

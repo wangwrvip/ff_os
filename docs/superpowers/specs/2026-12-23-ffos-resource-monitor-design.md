@@ -1,4 +1,4 @@
-# ffos 资源监视器内置应用设计
+# ffos 资源管理器内置应用设计
 
 更新日期：2026-12-23
 关联任务：TASK-005（需求 `需求分析/REQ-005-resource-manager-app.md`）
@@ -7,7 +7,7 @@
 
 用户希望 ffos 有一个类似飞牛 fnOS「资源管理器」（应用 ID `trim.resource-manager`，界面名 ResourceMonitor）的内置应用。对 fnOS 该应用的静态分析显示，它是一个**只读**的系统资源监视面板：顶层「性能」「进程管理」两个分区；性能下有概览、CPU、内存、网络（以及有对应硬件才出现的 GPU、NPU）；数据每 3 秒轮询；没有结束进程、筛选、导出或告警设置。
 
-ffos 已有的「状态监控」应用偏重历史趋势（分钟级聚合、小时/天范围）。本需求新增一个内置应用「资源监视器」，提供**秒级、细粒度**的实时资源视图和进程列表，与「状态监控」并存，不改动现有应用。
+ffos 已有的「状态监控」应用偏重历史趋势（分钟级聚合、小时/天范围）。本需求新增一个内置应用「资源管理器」，提供**秒级、细粒度**的实时资源视图和进程列表，与「状态监控」并存，不改动现有应用。
 
 目标：
 
@@ -23,7 +23,7 @@ ffos 已有的「状态监控」应用偏重历史趋势（分钟级聚合、小
 
 ## 参考对象的功能取舍
 
-fnOS 资源监视器的功能与本需求的对应：
+fnOS 资源管理器的功能与本需求的对应：
 
 | fnOS 的功能 | 本需求 | 理由 |
 | --- | --- | --- |
@@ -52,10 +52,10 @@ fnOS 资源监视器的功能与本需求的对应：
 在 `internal/internalapps/apps.json` 的 `metrics` 之后增加一条：
 
 ```json
-{ "id": "resource-manager", "title": "资源监视器", "icon": "📊", "view": "web/src/views/ResourceMonitorView.vue", "width": 1120, "height": 700, "adminOnly": false }
+{ "id": "resource-manager", "title": "资源管理器", "icon": "📊", "view": "web/src/views/ResourceMonitorView.vue", "width": 1120, "height": 700, "adminOnly": false }
 ```
 
-ID 与模块目录名 `resource-manager` 保持一致，便于追溯；界面上叫「资源监视器」而不是「资源管理器」，因为它是只读监视，而 ffos 已有「文件管理」，两个「管理器」并列容易混淆。
+ID 与模块目录名 `resource-manager` 保持一致，便于追溯；界面上叫「资源管理器」而不是「资源管理器」，因为它是只读监视，而 ffos 已有「文件管理」，两个「管理器」并列容易混淆。
 
 ### 2. 后端：按需采样器
 
@@ -93,7 +93,7 @@ func (s *DetailSampler) Processes(ctx context.Context) (ProcessList, error)
 - **CPU 信息**：型号取 `/proc/cpuinfo` 的 `model name`，取不到再依次试 `Hardware`、`Processor`，都取不到为空串；`Threads` 为 `processor` 条目数；`Cores` 为每个物理插槽（`physical id`）各取一次 `cpu cores` 再求和——同一个插槽的多个逻辑 CPU 条目会重复报告相同的核数，直接对全部条目求和会得到成倍的错误值（16 线程 8 核的机器会算出 128）；取不到（ARM 上常见为 0）时回退为 `Threads`；`Sockets` 为 `physical id` 去重后的个数（取不到为 0）。只在首次采样时读取并缓存。
 - **内存**：`/proc/meminfo`。`Available` 取 `MemAvailable`，缺失时回退 `MemFree + Buffers + Cached`；`Used = Total - Available`；`Cached` 取 `Cached + SReclaimable`；`SwapUsed = SwapTotal - SwapFree`。
 - **网络**：`/proc/net/dev`，跳过 `lo`；速率为相邻两次累计字节差除以时间差。每个接口带 `Virtual` 标志：`/sys/class/net/<name>/device` 不存在即为虚拟（Docker 网桥、veth、tailscale 等）。前端做「合计」时只累加物理网卡——容器与网桥的流量会与物理网卡重复，全部相加会让合计高出 2～3 倍。
-- **磁盘**：挂载点沿用现有采集器的文件系统类型过滤，并且只保留挂载源以 `/dev/` 开头的条目——`fuse.portal`、`fusectl` 这类内核内部挂载不是磁盘；容量取法沿用现有采集器。设备名去掉 `/dev/` 前缀后到 `/proc/diskstats` 找同名设备：找到则 `Tracked = true`，读写速率由扇区数差分（每扇区 512 字节）得到，`BusyPct` 由 `io_ticks` 差分除以时间差（毫秒）乘 100，结果上限为 100——多队列或设备映射设备的 `io_ticks` 增量可能超过墙钟时间；找不到（如 LVM、加密卷）则 `Tracked = false`，三个速率字段为 0。
+- **磁盘**：挂载点沿用现有采集器的文件系统类型过滤，并且只保留挂载源以 `/dev/` 开头的条目——`fuse.portal`、`fusectl` 这类内核内部挂载不是磁盘；容量取法沿用现有采集器。读写速率与繁忙按 `/proc/diskstats` 中同名设备（挂载源去掉 `/dev/` 前缀）差分；找不到时再按设备映射查找：经 `/sys/block/<dm-N>/dm/name` 里的卷名对上挂载源（`/dev/mapper/<卷名>`、`/dev/<vg>/<lv>`，LVM 卷名把 `/` 写成 `-`；或直接写的 `/dev/dm-N`），对得上就用 `dm-N` 的计数器，仍对不上则 `tracked=false`。设备名去掉 `/dev/` 前缀后到 `/proc/diskstats` 找同名设备：找到则 `Tracked = true`，读写速率由扇区数差分（每扇区 512 字节）得到，`BusyPct` 由 `io_ticks` 差分除以时间差（毫秒）乘 100，结果上限为 100——多队列或设备映射设备的 `io_ticks` 增量可能超过墙钟时间；找不到（如 LVM、加密卷）则 `Tracked = false`，三个速率字段为 0。
 - **基线**：采样器保存上一次的累计值与时间。首次采样，或距上次采样超过 30 秒，`RatesValid = false`，速率与占比字段填 0；下一次请求恢复正常。
 - **温度**：复用现有 `readTemperatures`。
 - **主机名与运行时间**：`os.Hostname()` 与 `/proc/uptime`。
@@ -123,7 +123,7 @@ func (s *DetailSampler) Processes(ctx context.Context) (ProcessList, error)
 位置：`web/src/views/ResourceMonitorView.vue` 为主视图，子组件放在 `web/src/views/resmon/`。
 
 ```
-资源监视器
+资源管理器
 ├─ 性能（默认）
 │  ├─ 概览（默认）：卡片网格 + 磁盘表
 │  │   系统（主机名、运行时间） · CPU（使用率、最高温度） · 内存（已用/总量、百分比）
@@ -173,11 +173,11 @@ func (s *DetailSampler) Processes(ctx context.Context) (ProcessList, error)
 
 ## 待用户确认的决策
 
-1. 应用在界面上叫「资源监视器」（ID 仍为 `resource-manager`）。如果希望与 fnOS 的叫法一致改成「资源管理器」，只需改清单里的 `title` 一处。
+1. 应用在界面上叫「资源管理器」（ID 仍为 `resource-manager`）。如果希望与 fnOS 的叫法一致改成「资源管理器」，只需改清单里的 `title` 一处。
 2. 与现有「状态监控」并存而不是合并：新应用管实时与进程，旧应用管历史趋势。
 3. 进程列表仅管理员可见；性能数据登录即可查看。
 4. 第一版不做：服务树、每进程的网络流量与端口、GPU/NPU/风扇、磁盘温度、结束进程。
 5. CPU 百分比的口径是「占全机 CPU 能力的百分比」（全部进程之和约等于总使用率），而不是 top 那种单核口径（可以超过 100%）。
 6. 轮询间隔 3 秒、曲线保留 60 个点（约 3 分钟）。
 7. 「网络合计」只累加物理网卡。Docker 网桥、虚拟网卡、VPN 等虚拟接口单独列出并标注「虚拟」，不计入合计——它们的流量与物理网卡重复，加进去会让合计高出 2～3 倍。
-8. 磁盘表只列出挂载源是真实块设备的文件系统。LVM、加密卷的根分区会列出，但读写速率与繁忙显示「—」，因为 `/proc/diskstats` 里找不到同名设备（见审查遗留的后续改进）。
+8. 磁盘表只列出挂载源是真实块设备的文件系统。LVM、加密卷等设备映射的挂载点经 `/sys/block/<dm-N>/dm/name` 里的卷名对应到 `/proc/diskstats` 中的 `dm-N`，读写速率与繁忙照常计算；没有 `dm/name` 信息或对不上时 `tracked=false`，界面显示「—」。

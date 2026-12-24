@@ -11,7 +11,7 @@ import (
 	"ffos/internal/metrics"
 )
 
-// resmonPathSummary 与 resmonPathProcesses 是资源监视器的两条只读接口。
+// resmonPathSummary 与 resmonPathProcesses 是资源管理器的两条只读接口。
 const (
 	resmonPathSummary   = "/api/v1/resmon/summary"
 	resmonPathProcesses = "/api/v1/resmon/processes"

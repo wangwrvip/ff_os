@@ -1,5 +1,5 @@
 /**
- * 资源监视器 API 封装：实时资源详情与进程列表。
+ * 资源管理器 API 封装：实时资源详情与进程列表。
  * 字段与后端 internal/metrics/detail.go 的 JSON 形状一一对应（camelCase）。
  */
 import { api } from './client'

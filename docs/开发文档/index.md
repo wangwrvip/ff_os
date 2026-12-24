@@ -32,7 +32,7 @@
 | [app-sdk](详细设计/app-sdk/README.md) | 独立应用工程模板与 ffos-app 开发 CLI（init/validate/pack/dev） |
 | [app-auth](详细设计/app-auth/README.md) | 应用安装授权 key（Ed25519 离线验签、ffos-app keygen/sign） |
 | [app-build](详细设计/app-build/README.md) | 内部应用清单与构建参数裁剪（`APPS`，默认全量） |
-| [resource-manager](详细设计/resource-manager/README.md) | 资源监视器：实时资源视图与进程列表（按需采样） |
+| [resource-manager](详细设计/resource-manager/README.md) | 资源管理器：实时资源视图与进程列表（按需采样） |
 
 每个模块一份 `README.md`，新增模块时按下面的写法补一行：
 

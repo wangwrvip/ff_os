@@ -4,9 +4,9 @@
 
 ## 模块概述
 
-resource-manager 是内置应用「资源监视器」：提供秒级、细粒度的实时资源视图（主机、CPU、内存、网络、磁盘）与进程列表。它由按需采样的后端接口和一个前端视图组成，未打开时不产生任何后台任务。它与偏重历史趋势的「状态监控」应用并存。
+resource-manager 是内置应用「资源管理器」：提供秒级、细粒度的实时资源视图（主机、CPU、内存、网络、磁盘）与进程列表。它由按需采样的后端接口和一个前端视图组成，未打开时不产生任何后台任务。它与偏重历史趋势的「状态监控」应用并存。
 
-完整的设计背景、与 fnOS 资源监视器的功能对照、非目标和待用户确认的决策见 `docs/superpowers/specs/2026-12-23-ffos-resource-monitor-design.md`，需求卡见 `需求分析/REQ-005-resource-manager-app.md`。
+完整的设计背景、与 fnOS 资源管理器的功能对照、非目标和待用户确认的决策见 `docs/superpowers/specs/2026-12-23-ffos-resource-monitor-design.md`，需求卡见 `需求分析/REQ-005-resource-manager-app.md`。
 
 ## 职责与边界
 
@@ -72,7 +72,7 @@ useResmonPolling<T>(options: {
 | `cpuTimes` | `CPUTimes` | 使用率及分解 `usage`/`user`/`system`/`iowait`/`other`，0～100 |
 | `load1`、`load5`、`load15` | float64 | 平均负载 |
 | `mem` | `Memory` | 字节：`total`/`used`/`free`/`available`/`cached`/`buffers`/`swapTotal`/`swapUsed`/`swapFree` |
-| `disks` | `[]Disk` | `device`、`mount`、`total`、`used`（字节）、`readBps`、`writeBps`、`busyPct`（上限 100）、`tracked`；只含挂载源以 `/dev/` 开头的条目 |
+| `disks` | `[]Disk` | `device`、`mount`、`total`、`used`（字节）、`readBps`、`writeBps`、`busyPct`（上限 100）、`tracked`（磁盘计数能对上：同名设备，或经 `/sys/block/<dm-N>/dm/name` 对应到的设备映射）；只含挂载源以 `/dev/` 开头的条目 |
 | `networks` | `[]NIC` | `name`、`receive`、`transmit`（字节/秒）、`rxBytes`、`txBytes`、`virtual`（是否虚拟接口：`/sys/class/net/<name>/device` 不存在） |
 | `temperatures` | `[]Temperature` | 沿用现有监控的温度结构 |
 
@@ -107,5 +107,5 @@ useResmonPolling<T>(options: {
 
 | 日期 | 版本 | 说明 |
 | --- | --- | --- |
-| 2026-12-23 | 未定 | 新建：资源监视器的接口、数据结构与计算口径 |
+| 2026-12-23 | 未定 | 新建：资源管理器的接口、数据结构与计算口径 |
 | 2026-12-23 | 未定 | 实现完成（TASK-005）：按需采样器、两条只读接口、前端视图与轮询；独立审查后修正网卡虚拟标志与网络合计口径、磁盘过滤、曲线纵轴刻度格式化与图例显示最新值；签名已与实现核对 |

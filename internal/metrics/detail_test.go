@@ -296,6 +296,8 @@ func TestDetailSamplerRates(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, "mnt", "data"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// LVM 逻辑卷在 /sys/block/dm-N/dm/name 里记录卷名；挂载源 /dev/mapper/vg-lv 由此对应到 diskstats 的 dm-0。
+	writeMetricFixture(t, root, "sys/block/dm-0/dm/name", "vg-lv\n")
 	writeMetricFixture(t, root, "proc/mounts",
 		"/dev/mapper/vg-lv /mnt/resmon-fixture-lv ext4 rw 0 0\n"+
 			"proc /proc proc rw 0 0\n"+
@@ -334,9 +336,9 @@ func TestDetailSamplerRates(t *testing.T) {
 			t.Errorf("挂载点 %s 不应出现在 Disks 中：%+v", mount, first.Disks)
 		}
 	}
-	// LVM 与 fuseblk 的挂载源都是 /dev/ 下的块设备：保留（LVM 因 diskstats 里没有同名设备而 Tracked=false）。
-	if lv := first.Disks[1]; lv.Device != "mapper/vg-lv" || lv.Tracked {
-		t.Errorf("vg-lv = %+v，期望保留且 Tracked = false", lv)
+	// LVM 挂载源 /dev/mapper/vg-lv 经 /sys/block/dm-0/dm/name 对上 diskstats 的 dm-0，因此被跟踪。
+	if lv := first.Disks[1]; lv.Device != "mapper/vg-lv" || !lv.Tracked {
+		t.Errorf("vg-lv = %+v，期望保留且 Tracked = true（经 dm/name 对上 dm-0）", lv)
 	}
 	if usb := first.Disks[2]; usb.Device != "sdb1" {
 		t.Errorf("/mnt/usb = %+v，期望保留 fuseblk 挂载，Device = sdb1", usb)
@@ -392,13 +394,63 @@ func TestDetailSamplerRates(t *testing.T) {
 	if !approxEq(sda.BusyPct, float64(1000-400)/2000*100) {
 		t.Errorf("sda1 BusyPct = %v，期望 30", sda.BusyPct)
 	}
-	// /dev/mapper/vg-lv 去掉前缀后是 mapper/vg-lv，diskstats 里没有（dm-0 对不上）：不跟踪，速率为 0，容量取不到也为 0。
+	// LVM 逻辑卷经 dm-0 跟踪：Δ读 = 100 扇区 ×512 / 2 秒；Δ写 = 200 扇区 ×512 / 2 秒；繁忙 Δio_ticks 40ms / 2000ms。
 	lv := second.Disks[1]
-	if lv.Device != "mapper/vg-lv" || lv.Tracked {
-		t.Errorf("vg-lv = %+v，期望 Device = mapper/vg-lv、Tracked = false", lv)
+	if lv.Device != "mapper/vg-lv" || !lv.Tracked {
+		t.Errorf("vg-lv = %+v，期望 Device = mapper/vg-lv、Tracked = true", lv)
 	}
-	if lv.ReadBps != 0 || lv.WriteBps != 0 || lv.BusyPct != 0 || lv.Total != 0 || lv.Used != 0 {
-		t.Errorf("vg-lv = %+v，期望速率与容量全 0", lv)
+	if !approxEq(lv.ReadBps, float64(100*512)/2) || !approxEq(lv.WriteBps, float64(200*512)/2) {
+		t.Errorf("vg-lv 速率 = %v/%v，期望 25600/51200", lv.ReadBps, lv.WriteBps)
+	}
+	if !approxEq(lv.BusyPct, float64(40)/2000*100) {
+		t.Errorf("vg-lv BusyPct = %v，期望 2", lv.BusyPct)
+	}
+	if lv.Total != 0 || lv.Used != 0 {
+		t.Errorf("vg-lv 容量 = %d/%d，假根下取不到容量，期望 0", lv.Total, lv.Used)
+	}
+}
+
+// TestDetailSamplerMapperDevice 验证设备映射（LVM、加密卷）在各种挂载源写法下都能对上 diskstats：
+// /dev/vg/lv（点分路径）与 /dev/dm-1（直接写 dm 名）；没有 /sys/block 信息时退回不跟踪。
+func TestDetailSamplerMapperDevice(t *testing.T) {
+	root := t.TempDir()
+	now := time.Unix(1700000000, 0)
+	s := NewDetailSampler(Options{Root: root, Now: func() time.Time { return now }})
+	ctx := context.Background()
+
+	// vg/lv 写法对应卷名 vg-lv（LVM 的 / 换成 -）；/dev/dm-1 直接就是 diskstats 的名字。
+	writeMetricFixture(t, root, "sys/block/dm-2/dm/name", "vg-lv\n")
+	writeMetricFixture(t, root, "proc/mounts",
+		"/dev/vg/lv /mnt/lv ext4 rw 0 0\n"+
+			"/dev/dm-1 /mnt/direct ext4 rw 0 0\n")
+	writeMetricFixture(t, root, "proc/diskstats",
+		" 253       2 dm-2 10 0 100 10 5 0 200 20 0 40 80 0 0 0 0 0 0 0\n"+
+			" 253       1 dm-1 20 0 200 20 10 0 400 40 0 80 160 0 0 0 0 0 0 0\n")
+	first, err := s.Sample(ctx)
+	if err != nil {
+		t.Fatalf("first Sample: %v", err)
+	}
+	lv, ok := findDisk(first.Disks, "/mnt/lv")
+	if !ok || !lv.Tracked || lv.Device != "vg/lv" {
+		t.Errorf("/mnt/lv = %+v，期望 Device = vg/lv 且 Tracked = true", lv)
+	}
+	direct, ok := findDisk(first.Disks, "/mnt/direct")
+	if !ok || !direct.Tracked || direct.Device != "dm-1" {
+		t.Errorf("/mnt/direct = %+v，期望 Device = dm-1 且 Tracked = true", direct)
+	}
+
+	// 没有 /sys/block 下的 dm/name 信息时，映射设备退回不跟踪（保持原有行为）。
+	root2 := t.TempDir()
+	s2 := NewDetailSampler(Options{Root: root2, Now: func() time.Time { return now }})
+	writeMetricFixture(t, root2, "proc/mounts", "/dev/mapper/vg-lv /mnt/unknown ext4 rw 0 0\n")
+	writeMetricFixture(t, root2, "proc/diskstats", " 253       0 dm-0 10 0 100 10 5 0 200 20 0 40 80 0 0 0 0 0 0 0\n")
+	d2, err := s2.Sample(ctx)
+	if err != nil {
+		t.Fatalf("Sample: %v", err)
+	}
+	unk, ok := findDisk(d2.Disks, "/mnt/unknown")
+	if !ok || unk.Tracked || unk.ReadBps != 0 || unk.WriteBps != 0 || unk.BusyPct != 0 {
+		t.Errorf("未知映射设备 = %+v，期望 Tracked = false 且速率为 0", unk)
 	}
 }
 

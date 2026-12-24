@@ -10,7 +10,7 @@
 
 | 编号 | 关联需求 | 前置条件 | 步骤 | 预期 | 自动化 |
 | --- | --- | --- | --- | --- | --- |
-| TC-APPBUILD-001 | REQ-006 AC-1 | 仓库源码 | 读取 `internal/internalapps/apps.json` | 条目顺序固定（TASK-006 交付时 5 个，TASK-005 新增资源监视器后 6 个）；视图文件存在 | `internalapps.TestManifest`、`internalapps.TestParseManifestAcceptsValidInput`、`internalapps.TestParseManifestRejectsBadInput`、`internal-apps.test.ts`「loadManifest」 |
+| TC-APPBUILD-001 | REQ-006 AC-1 | 仓库源码 | 读取 `internal/internalapps/apps.json` | 条目顺序固定（TASK-006 交付时 5 个，TASK-005 新增资源管理器后 6 个）；视图文件存在 | `internalapps.TestManifest`、`internalapps.TestParseManifestAcceptsValidInput`、`internalapps.TestParseManifestRejectsBadInput`、`internal-apps.test.ts`「loadManifest」 |
 | TC-APPBUILD-002 | REQ-006 AC-6 | — | 用共享用例表逐条解析选择串 | 合法串得到对应 ID；空项/未知/重复报错 | `internalapps.TestParseSelectionCases`、`internalapps.TestSetEnabledAndIDs`、`internal-apps.test.ts`「parseSelection」 |
 | TC-APPBUILD-003 | REQ-006 AC-6 | — | 解析 `bogus` | 错误信息含 `bogus` 与全部合法 ID | `internalapps.TestParseSelectionErrorListsValidApps` |
 | TC-APPBUILD-004 | REQ-006 AC-6 | Node 环境 | `make build APPS=bogus` | 前端构建失败、make 中止、不产生二进制、`web/dist` 不被清空 | `tests/build_selection_test.sh` |

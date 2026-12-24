@@ -71,7 +71,7 @@ var routeOwners = map[string]string{
 	"GET /api/v1/metrics/current": "metrics",
 	"GET /api/v1/metrics/history": "metrics",
 	"GET /api/v1/ws":              "metrics",
-	// resource-manager：资源监视器的按需采样（summary 登录即可，processes 仅管理员）。
+	// resource-manager：资源管理器的按需采样（summary 登录即可，processes 仅管理员）。
 	"GET /api/v1/resmon/summary":   "resource-manager",
 	"GET /api/v1/resmon/processes": "resource-manager",
 }

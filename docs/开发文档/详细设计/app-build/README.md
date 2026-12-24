@@ -244,7 +244,7 @@ python3 tools/kconfig/ffos_config.py check
 | `files` 文件管理 | `web/src/views/FilesView.vue` | `internal/files` | `GET /api/v1/files/roots`、`GET /api/v1/file-roots`、`GET`/`PUT /api/v1/users/{id}/file-roots`、`/api/v1/files/{list,stat,mkdir,rename,copy,move,delete,upload,download,search}`；启动时创建固定根 `<data_root>/files` |
 | `devices` 设备管理 | `web/src/views/DeviceView.vue` | `internal/platform/ubuntu` | `GET /api/v1/device/{info,storage,network,sensors,peripherals}`、`POST /api/v1/device/storage/{mount,unmount}`、`PATCH /api/v1/device/network/{iface}` |
 | `metrics` 状态监控 | `web/src/views/MetricsView.vue` | `internal/metrics` | `GET /api/v1/metrics/current`、`GET /api/v1/metrics/history`、`GET /api/v1/ws`；采样协程、历史清理协程、推送 Hub。采样间隔与保留期直接读数据库 `settings` 表，不依赖 `settings` 应用 |
-| `resource-manager` 资源监视器 | `web/src/views/ResourceMonitorView.vue` | `internal/metrics`（按需采样器） | `GET /api/v1/resmon/summary`、`GET /api/v1/resmon/processes`；没有后台任务，请求到来时才采样 |
+| `resource-manager` 资源管理器 | `web/src/views/ResourceMonitorView.vue` | `internal/metrics`（按需采样器） | `GET /api/v1/resmon/summary`、`GET /api/v1/resmon/processes`；没有后台任务，请求到来时才采样 |
 | `apps` 应用中心 | `web/src/views/AppsView.vue` | `internal/apps`、`internal/gateway` | `GET /api/v1/apps`、`POST /api/v1/apps/install`、`DELETE`/`PATCH /api/v1/apps/{id}`、`POST /api/v1/apps/{id}/{start,stop,restart}`、`GET /api/v1/apps/{id}/{logs,icon}`、`/apps/` 网关；应用管理器与网关。未启用时 ffos 不改动已安装应用的 systemd 单元 |
 | `settings` 系统设置 | `web/src/views/SettingsView.vue` | 设置、用户、审计查询、`internal/dockerdaemon` | `GET`/`POST /api/v1/users`、`PATCH`/`DELETE /api/v1/users/{id}`、`GET /api/v1/audit/logs`、`GET`/`PATCH /api/v1/settings`、`GET`/`PATCH /api/v1/docker/settings`；Docker 设置存储 |
 
@@ -282,6 +282,6 @@ python3 tools/kconfig/ffos_config.py check
 | 2026-12-23 | 未定 | 新建：内部应用清单、构建参数 `APPS`、前后端裁剪、启动期选择校验与一致性自检 |
 | 2026-12-23 | 未定 | 实现完成（TASK-006）：`internal/internalapps`、`httpapi` 路由分组与按需构造、Vite 裁剪插件、页面降级、`serve` 装配与一致性自检、Makefile `APPS`/`OUTPUT`、端到端验证脚本；接口签名已与实现核对 |
 | 2026-12-23 | 未定 | 独立审查后的修复：`APPS`/`OUTPUT` 不继承 shell 环境变量；构建插件纳入 `vue-tsc` 类型检查；重复 ID 的错误信息也列出全部合法 ID |
-| 2026-12-23 | 未定 | TASK-005：清单新增 `resource-manager`（资源监视器），路由归属表与端到端验证脚本同步为 6 个应用 |
+| 2026-12-23 | 未定 | TASK-005：清单新增 `resource-manager`（资源管理器），路由归属表与端到端验证脚本同步为 6 个应用 |
 | 2026-12-24 | 未定 | TASK-007：新增 Kconfig 与 `make menuconfig`——kconfiglib 随仓库自带，选择保存到不入库的 `.config`，`make build` 按「命令行 APPS > .config > 默认全部」生效；`ffos_config.py` 负责读取选择与一致性检查 |
 | 2026-12-24 | 未定 | TASK-007 实现完成：kconfiglib 14.1.0 随仓库自带（`tools/kconfig/`），`ffos_config.py` 读取选择并检查 Kconfig 与清单一致；Makefile 新增 `menuconfig`、`config-show`、`olddefconfig`、`test-kconfig`，按「命令行 APPS > .config > 默认全部」生效；触发构建的四个脚本忽略本地 `.config`；测试与验证脚本里的应用列表改为取自清单 |

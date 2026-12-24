@@ -175,7 +175,7 @@ BIN_A="$ROOT/build/ffos-files-settings"
 asset_has 'files-view' && asset_has 'settings-view' || fail "裁剪产物缺少选中应用的视图"
 asset_lacks 'device-view' && asset_lacks 'metrics-view' && asset_lacks 'apps-view' || fail "裁剪产物不应包含未选应用的视图"
 asset_lacks '设备管理' && asset_lacks '应用中心' || fail "裁剪产物不应包含未选应用的标题"
-asset_lacks 'resource-monitor-view' || fail "裁剪产物不应包含资源监视器"
+asset_lacks 'resource-monitor-view' || fail "裁剪产物不应包含资源管理器"
 log "裁剪构建产物 OK"
 
 # 4) 启动裁剪产物 A：核心与选中应用的路由可用，其余应用的路由不存在。

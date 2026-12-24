@@ -58,7 +58,7 @@ SQLite 数据表（详见设计文档第 8 节）：
 - 后端：Go（CGO 关闭）、纯 Go SQLite 驱动、单二进制内嵌前端；systemd。
 - 前端：Vue 3 + TypeScript + Vite、Pinia、Vue Router、轻量图表库（uPlot 或同等）。
 - 内部应用清单与裁剪：内置应用由 `internal/internalapps/apps.json` 定义，可用构建参数 `APPS` 只携带其中一部分（见 `详细设计/app-build/README.md`）。
-- 资源监视器：实时资源视图与进程列表，由 `internal/metrics` 的按需采样器提供数据（见 `详细设计/resource-manager/README.md`）。
+- 资源管理器：实时资源视图与进程列表，由 `internal/metrics` 的按需采样器提供数据（见 `详细设计/resource-manager/README.md`）。
 - 运行环境：Ubuntu 22.04/24.04 LTS（amd64/arm64）、systemd、`iproute2`/`util-linux`；NetworkManager 或 netplan；`smartmontools` 可选。
 
 ## 测试要点
@@ -84,7 +84,7 @@ SQLite 数据表（详见设计文档第 8 节）：
 | 2026-12-23 | v0.7 | 新增 Docker 能力扩展说明：manifest v2 `permissions:["docker"]` 校验与安装前置检查、systemd `SupplementaryGroups=docker`、管理员 `GET/PATCH /api/v1/docker/settings`（daemon.json 白名单原子写、重启回滚与审计） |
 | 2026-12-23 | v0.8 | 最终审查修复：Daemon 重启失败回滚后尽力 `systemctl start docker` 恢复服务并在错误中区分恢复结果；`Store.Patch` 加互斥锁防并发丢失更新；开发指南更正 docker 权限注入机制、schemaVersion 说明，并补充 sandbox 原生对话框限制与 Unix socket 权限要求 |
 | 2026-12-23 | v0.9 | TASK-006：内置应用改由清单 `internal/internalapps/apps.json` 定义，并支持用构建参数 `APPS` 裁剪。`httpapi` 按应用分组注册路由、按需构造服务；`serve` 按编译期选择启动后台组件，并自检与嵌入前端一致；系统设置与桌面按启用的应用隐藏依赖入口 |
-| 2026-12-23 | v0.10 | TASK-005：新增内置应用「资源监视器」——秒级实时资源视图与进程列表，按需采样，无后台任务 |
+| 2026-12-23 | v0.10 | TASK-005：新增内置应用「资源管理器」——秒级实时资源视图与进程列表，按需采样，无后台任务 |
 
 ## 应用开发接口交付位置
 

@@ -34,7 +34,7 @@ func manifestIDs(t *testing.T) []string {
 // TestManifest 验证清单内容：顺序即桌面顺序，元数据与改造前的注册表一致，视图文件存在，返回值是副本。
 func TestManifest(t *testing.T) {
 	want := map[string]manifestEntry{
-		"resource-manager": {"资源监视器", "web/src/views/ResourceMonitorView.vue", 1120, 700},
+		"resource-manager": {"资源管理器", "web/src/views/ResourceMonitorView.vue", 1120, 700},
 		"files":            {"文件管理", "web/src/views/FilesView.vue", 960, 620},
 		"devices":          {"设备管理", "web/src/views/DeviceView.vue", 920, 640},
 		"metrics":          {"状态监控", "web/src/views/MetricsView.vue", 900, 620},
