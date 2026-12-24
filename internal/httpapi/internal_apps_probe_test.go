@@ -13,7 +13,6 @@ var appProbe = map[string]string{
 	"devices":          "/api/v1/device/info",
 	"files":            "/api/v1/file-roots",
 	"apps":             "/api/v1/apps",
-	"metrics":          "/api/v1/metrics/current",
 	"resource-manager": "/api/v1/resmon/summary",
 }
 

@@ -214,10 +214,12 @@ expect 200 "device storage"
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert isinstance(d.get("devices"), list)' "$TMP/body" || fail "device storage 缺少 devices 列表"
 req GET /api/v1/device/sensors ""
 expect 200 "device sensors"
-req GET /api/v1/metrics/current ""
-expect 200 "metrics current"
-python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d.get("memTotal",0) > 0 and "cpuUsage" in d, d' "$TMP/body" || fail "metrics current 字段不完整"
-log "设备信息与监控快照 OK"
+req GET /api/v1/resmon/summary ""
+expect 200 "resmon summary"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d.get("mem",{}).get("total",0) > 0 and "cpuTimes" in d, d' "$TMP/body" || fail "resmon summary 字段不完整"
+req GET "/api/v1/resmon/history?metric=cpu.usage" ""
+expect 200 "resmon history"
+log "设备信息与资源管理器快照/历史 OK"
 
 # 4) 静态示例应用：无授权 key 拒绝；用临时平台私钥签发 app-key.json 后打包安装、网关访问、卸载。
 scripts/pack-app.sh "$ROOT/examples/apps/static-hello" "$TMP/static-no-key.opkg" >/dev/null

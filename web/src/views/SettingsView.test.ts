@@ -81,12 +81,12 @@ describe('SettingsView', () => {
     mockedFiles.setUserFileRoots.mockResolvedValue(undefined)
     mockedFiles.getUserFileRoots.mockResolvedValue([])
     mockedSettings.getSettings.mockResolvedValue({
-      'metrics.sample_interval_seconds': '2',
-      'metrics.retention_days': '7',
+      'resmon.sample_interval_seconds': '2',
+      'resmon.retention_days': '7',
     })
     mockedSettings.updateSettings.mockResolvedValue({
-      'metrics.sample_interval_seconds': '3',
-      'metrics.retention_days': '14',
+      'resmon.sample_interval_seconds': '3',
+      'resmon.retention_days': '14',
     })
   })
 
@@ -171,8 +171,8 @@ describe('SettingsView', () => {
     await wrapper.find('[data-testid="settings-save"]').trigger('click')
     await flushPromises()
     expect(mockedSettings.updateSettings).toHaveBeenCalledWith({
-      'metrics.sample_interval_seconds': '3',
-      'metrics.retention_days': '14',
+      'resmon.sample_interval_seconds': '3',
+      'resmon.retention_days': '14',
     })
   })
 

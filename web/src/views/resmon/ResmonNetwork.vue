@@ -6,12 +6,17 @@
  *   加进去会把合计放大数倍；一张物理网卡都没有时合计显示「—」。
  * - 虚拟网卡仍各自显示卡片（标注「虚拟」，排在物理网卡之后），可单独查看。
  * - ratesValid 为 false 时速率显示「—」，曲线沿用上一个点。
- * 只接收一拍 detail（由主视图的 summary 轮询提供），自己不请求接口。
+ * 曲线区支持「实时 / 1 小时 / 6 小时 / 24 小时 / 7 天」切换：实时用 60 点滑动曲线，
+ * 历史档查询分钟聚合（net.rx_bps / net.tx_bps，选定单网卡时按 label 过滤，全部合计时只累加物理网卡）。
+ * 只接收一拍 detail（由主视图的 summary 轮询提供），自己不请求实时接口。
  */
 import { computed, ref, watch } from 'vue'
 import type { ResmonDetail } from '../../api/resmon'
 import ResmonLineChart, { type ResmonChartFrame, type ResmonChartSeries } from './ResmonLineChart.vue'
+import ResmonRangeBar from './ResmonRangeBar.vue'
 import { NO_DATA, formatRate, isPhysicalNic } from './resmonFormat'
+import { placeholderHistoryChartSeries, toHistoryChartSeries, useResmonHistory, type HistoryMetricDef } from './useResmonHistory'
+import type { ResmonRangeKey } from './resmonRange'
 
 /** 「全部网卡合计」选项的键；网卡卡片用网卡名作键。 */
 const ALL_KEY = '__all__'
@@ -29,6 +34,8 @@ const NET_SERIES: ResmonChartSeries[] = [
 
 /** 当前选中的曲线对象（ALL_KEY 或网卡名）。 */
 const selection = ref<string>(ALL_KEY)
+/** 当前曲线范围：默认实时。 */
+const range = ref<ResmonRangeKey>('live')
 
 /** 可选对象（卡片）：全部合计或一张网卡，各带接收 / 发送速率（字节/秒）。 */
 interface NicOption {
@@ -83,6 +90,25 @@ const chartTitle = computed(() => (current.value.key === ALL_KEY ? '全部网卡
 // 选中的网卡消失（如拔掉网线、接口下线）时回退到全部合计。
 watch(nics, (list) => {
   if (selection.value !== ALL_KEY && !list.some((n) => n.name === selection.value)) selection.value = ALL_KEY
+})
+
+/** 历史曲线的基础定义：接收与发送。 */
+const HISTORY_DEFS = computed<HistoryMetricDef[]>(() => [
+  { metric: 'net.rx_bps', label: '接收', color: '#0891b2' },
+  { metric: 'net.tx_bps', label: '发送', color: '#f59e0b' },
+])
+/** 历史曲线查询结果：选定单网卡按 label 过滤，全部合计只累加物理网卡（虚拟网卡流量与物理重复）。 */
+const history = useResmonHistory(HISTORY_DEFS, range, {
+  includeLabels: computed(() => (selection.value === ALL_KEY ? physicalNics.value.map((n) => n.name) : null)),
+  filterLabel: computed(() => (selection.value === ALL_KEY ? null : selection.value)),
+  sumLabels: computed(() => selection.value === ALL_KEY),
+})
+/** 历史档传给图表的序列：无点时用基础定义的占位空序列，保持历史模式（空图 + 图例「—」）而不回退实时曲线。 */
+const historySeries = computed(() => {
+  if (range.value === 'live') return undefined
+  const series = history.series.value
+  // 有历史点时按解析结果绘制；无点（新装、加载中或失败）时用基础定义的占位空序列，保持历史模式。
+  return series.length > 0 ? toHistoryChartSeries(series) : placeholderHistoryChartSeries(HISTORY_DEFS.value)
 })
 
 /** 是否已有有效基线（决定速率能否显示）。 */
@@ -142,9 +168,21 @@ function rateText(option: NicOption, direction: 'receive' | 'transmit'): string 
       </div>
 
       <div class="chart-card">
-        <h3 data-testid="network-chart-title">{{ chartTitle }}</h3>
-        <p class="chart-caption">吞吐（字节/秒）</p>
-        <ResmonLineChart :series="NET_SERIES" :frame="frame" :format-value="formatRate" :format-axis="formatRate" />
+        <div class="chart-head">
+          <div>
+            <h3 data-testid="network-chart-title">{{ chartTitle }}</h3>
+            <p class="chart-caption">吞吐（字节/秒）</p>
+          </div>
+          <ResmonRangeBar v-model="range" />
+        </div>
+        <p v-if="history.error.value" class="panel-error" data-testid="history-error">{{ history.error.value }}</p>
+        <ResmonLineChart
+          :series="NET_SERIES"
+          :frame="frame"
+          :history="historySeries"
+          :format-value="formatRate"
+          :format-axis="formatRate"
+        />
       </div>
     </template>
   </section>
@@ -216,6 +254,21 @@ function rateText(option: NicOption, direction: 'receive' | 'transmit'): string 
   border: 1px solid #e2e8f0;
   border-radius: 8px;
   background: #fff;
+}
+.chart-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.panel-error {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 12px;
 }
 .chart-card h3 {
   margin: 0 0 2px;

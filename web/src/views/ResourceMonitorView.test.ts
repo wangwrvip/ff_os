@@ -11,6 +11,7 @@ import type { ResmonDetail, ResmonProcessList } from '../api/resmon'
 vi.mock('../api/resmon', () => ({
   getResmonSummary: vi.fn(),
   getResmonProcesses: vi.fn(),
+  getResmonHistory: vi.fn(),
 }))
 
 const mockedApi = vi.mocked(resmonApi)
@@ -93,6 +94,8 @@ describe('ResourceMonitorView', () => {
     vi.clearAllMocks()
     mockedApi.getResmonSummary.mockResolvedValue(makeDetail())
     mockedApi.getResmonProcesses.mockResolvedValue(makeList())
+    // 历史接口默认返回空点集；范围栏测试会覆盖。
+    ;(mockedApi as any).getResmonHistory?.mockResolvedValue?.([])
   })
 
   afterEach(() => {
@@ -167,6 +170,43 @@ describe('ResourceMonitorView', () => {
     expect(network.find('[data-testid="nic-card-eth1"]').text()).toContain('1.0 KB/s')
     expect(network.find('[data-testid="nic-card-__all__"]').classes()).toContain('active')
     expect(network.find('resmon-line-chart-stub').exists()).toBe(true)
+
+    await click(wrapper, '[data-testid="tab-disk"]')
+    const disk = wrapper.find('[data-testid="panel-disk"]')
+    expect(disk.find('[data-testid="disk-detail-table"]').exists()).toBe(true)
+    expect(disk.find('[data-testid="disk-detail-read"]').text()).toBe('1.0 MB/s')
+    expect(disk.find('resmon-line-chart-stub').exists()).toBe(true)
+  })
+
+  it('各子标签曲线区含范围栏：实时 / 1 小时 / 6 小时 / 24 小时 / 7 天，切历史档查询 resmon/history', async () => {
+    mockedApi.getResmonHistory?.mockResolvedValue?.([{ ts: 1700000000, avg: 1, max: 1 }])
+    const wrapper = mountView()
+    await flush()
+    await click(wrapper, '[data-testid="tab-cpu"]')
+    const ranges = wrapper.findAll('[data-testid^="range-"]').map((b) => b.text())
+    expect(ranges).toEqual(expect.arrayContaining(['实时', '1 小时', '6 小时', '24 小时', '7 天']))
+    expect(wrapper.find('[data-testid="range-live"]').classes()).toContain('active')
+
+    await click(wrapper, '[data-testid="range-1h"]')
+    expect(wrapper.find('[data-testid="range-1h"]').classes()).toContain('active')
+    expect(mockedApi.getResmonHistory).toHaveBeenCalledTimes(1)
+    expect(mockedApi.getResmonHistory.mock.calls[0][0]).toBe('cpu.usage')
+  })
+
+  it('历史档查询返回空点集时仍以历史模式绘制空图（占位序列），不回退到实时曲线', async () => {
+    mockedApi.getResmonHistory?.mockResolvedValue?.([])
+    const wrapper = mountView()
+    await flush()
+    await click(wrapper, '[data-testid="tab-cpu"]')
+    const liveChart = wrapper.findComponent({ name: 'ResmonLineChart' })
+    expect(liveChart.props('history')).toBeUndefined()
+
+    await click(wrapper, '[data-testid="range-1h"]')
+    const historyChart = wrapper.findComponent({ name: 'ResmonLineChart' })
+    expect(historyChart.props('history')).toEqual([{ label: 'CPU 使用率', color: '#2563eb', x: [], y: [] }])
+
+    await click(wrapper, '[data-testid="range-live"]')
+    expect(wrapper.findComponent({ name: 'ResmonLineChart' }).props('history')).toBeUndefined()
   })
 
   it('网络面板点击网卡卡片后切换选中，曲线标题改为该网卡', async () => {

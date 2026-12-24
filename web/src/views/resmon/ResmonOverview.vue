@@ -9,7 +9,7 @@
  */
 import { computed } from 'vue'
 import type { ResmonDetail, ResmonDisk } from '../../api/resmon'
-import { formatBytes } from '../../stores/metrics'
+import { formatBytes } from '../../utils/format'
 import {
   NO_DATA,
   busyClass,
@@ -120,6 +120,12 @@ function netRate(bps: number): string {
         <div class="card-label">内存（已用 / 总量）</div>
         <div class="card-value" data-testid="overview-memory">{{ memoryText }}</div>
         <div class="card-sub" data-testid="overview-memory-pct">{{ memoryPercent }}</div>
+      </div>
+      <div class="metric-card">
+        <div class="card-label">负载（1 / 5 / 15 分钟）</div>
+        <div class="card-value" data-testid="overview-load">{{
+          detail ? `${detail.load1.toFixed(2)} / ${detail.load5.toFixed(2)} / ${detail.load15.toFixed(2)}` : NO_DATA
+        }}</div>
       </div>
       <div class="metric-card">
         <div class="card-label">网络（物理网卡）</div>

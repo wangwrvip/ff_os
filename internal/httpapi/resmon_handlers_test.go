@@ -2,9 +2,11 @@ package httpapi_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 
 	"ffos/internal/httpapi"
@@ -15,6 +17,7 @@ import (
 const (
 	resmonPathSummary   = "/api/v1/resmon/summary"
 	resmonPathProcesses = "/api/v1/resmon/processes"
+	resmonPathHistory   = "/api/v1/resmon/history"
 )
 
 // newResmonEnv 创建启用指定内部应用、并注入指向空目录的采样器的测试环境（采样器不读真实 /proc，结果全是零值与空切片）。
@@ -126,13 +129,13 @@ func TestResmonSummary(t *testing.T) {
 		}
 	}
 
-	// 应用未启用时路由不存在（404 而不是 401）：只启用状态监控的环境里没有任何 resmon 路由。
-	other := newEnvWithOpts(t, nil, httpapi.WithInternalApps(selectionFor(t, "metrics")))
+	// 应用未启用时路由不存在（404 而不是 401）：只启用系统设置的环境里没有任何 resmon 路由。
+	other := newEnvWithOpts(t, nil, httpapi.WithInternalApps(selectionFor(t, "settings")))
 	adminOther, _ := other.setupAdmin()
 	for _, path := range []string{resmonPathSummary, resmonPathProcesses} {
 		rec = other.request(http.MethodGet, path, nil, adminOther, "")
 		if rec.Code != http.StatusNotFound {
-			t.Errorf("仅启用 metrics 时 GET %s status = %d, want 404", path, rec.Code)
+			t.Errorf("未启用 resource-manager 时 GET %s status = %d, want 404", path, rec.Code)
 		}
 	}
 
@@ -204,5 +207,82 @@ func TestResmonProcessesAdminOnly(t *testing.T) {
 	}
 	if got := string(raw["processes"]); got != "[]" {
 		t.Errorf("processes = %s，期望 []（空切片而不是 null）", got)
+	}
+}
+
+// TestResmonHistory 验证 GET /api/v1/resmon/history：未登录 401，登录后 200，
+// 返回分钟聚合点（ts/avg/max），参数校验返回 400（RESMON_INVALID），旧 metrics 接口已移除（404）。
+func TestResmonHistory(t *testing.T) {
+	env := newResmonEnv(t, "resource-manager")
+
+	// 未登录被拒绝。
+	for _, path := range []string{"/api/v1/resmon/history?metric=cpu.usage", "/api/v1/metrics/current", "/api/v1/metrics/history?metric=cpu.usage", "/api/v1/ws"} {
+		rec := env.request(http.MethodGet, path, nil, nil, "")
+		if rec.Code == http.StatusOK {
+			t.Errorf("anonymous GET %s status = %d, want non-200", path, rec.Code)
+		}
+	}
+
+	// 旧 metrics 接口不再注册：登录后也是 404。
+	adminCookie, _ := env.setupAdmin()
+	for _, path := range []string{"/api/v1/metrics/current", "/api/v1/metrics/history?metric=cpu.usage", "/api/v1/ws"} {
+		rec := env.request(http.MethodGet, path, nil, adminCookie, "")
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s status = %d, want 404", path, rec.Code)
+		}
+	}
+
+	// 历史接口：直接写入一条记录后用时间范围查询。
+	ts := env.now.Add(-60 * 1e9).Unix()
+	ctx := context.Background()
+	if _, err := env.db.ExecContext(ctx,
+		`INSERT INTO metrics_history (ts, metric, label, avg, max) VALUES (?, 'cpu.usage', '', 12.5, 20)`, ts); err != nil {
+		t.Fatalf("insert history: %v", err)
+	}
+	q := url.Values{}
+	q.Set("metric", "cpu.usage")
+	q.Set("from", itoa(int64(ts-60)))
+	q.Set("to", itoa(int64(ts+60)))
+	rec := env.request(http.MethodGet, "/api/v1/resmon/history?"+q.Encode(), nil, adminCookie, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET resmon/history status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var history struct {
+		Points []struct {
+			Ts  int64   `json:"ts"`
+			Avg float64 `json:"avg"`
+			Max float64 `json:"max"`
+		} `json:"points"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &history); err != nil {
+		t.Fatalf("decode history: %v", err)
+	}
+	if len(history.Points) != 1 || history.Points[0].Ts != ts || history.Points[0].Avg != 12.5 || history.Points[0].Max != 20 {
+		t.Fatalf("history points = %+v", history.Points)
+	}
+
+	// 参数校验。
+	for name, path := range map[string]string{
+		"missing metric": "/api/v1/resmon/history",
+		"invalid from":   "/api/v1/resmon/history?metric=cpu.usage&from=abc",
+		"invalid to":     "/api/v1/resmon/history?metric=cpu.usage&to=abc",
+		"from > to":      "/api/v1/resmon/history?metric=cpu.usage&from=100&to=10",
+	} {
+		rec := env.request(http.MethodGet, path, nil, adminCookie, "")
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%s status = %d body=%s, want 400", name, rec.Code, rec.Body.String())
+			continue
+		}
+		if code := errorCode(t, rec); code != "RESMON_INVALID" {
+			t.Errorf("%s error code = %q, want RESMON_INVALID", name, code)
+		}
+	}
+
+	// 应用未启用时历史接口也是 404。
+	trimmed := newEnvWithOpts(t, nil, httpapi.WithInternalApps(selectionFor(t, "settings")))
+	trimCookie, _ := trimmed.setupAdmin()
+	rec = trimmed.request(http.MethodGet, "/api/v1/resmon/history?metric=cpu.usage", nil, trimCookie, "")
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("未启用 resource-manager 时 GET resmon/history status = %d, want 404", rec.Code)
 	}
 }

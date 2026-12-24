@@ -3,13 +3,18 @@
  * 内存面板：曲线（已用 / 可用）、分段进度条（已用 / 缓存 / 空闲）、容量指标（总量、已用、可用、缓存、交换）。
  * 容量指标来自 /proc/meminfo 的绝对值，不依赖速率基线，ratesValid 为 false 时照常显示；
  * 曲线在 ratesValid 为 false 时不画新点（图例显示「—」），与其它面板的首轮表现一致。
- * 只接收一拍 detail（由主视图的 summary 轮询提供），自己不请求接口。
+ * 曲线区支持「实时 / 1 小时 / 6 小时 / 24 小时 / 7 天」切换：实时用 60 点滑动曲线，
+ * 历史档查询分钟聚合（memory.used、memory.total）。
+ * 只接收一拍 detail（由主视图的 summary 轮询提供），自己不请求实时接口。
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { ResmonDetail } from '../../api/resmon'
-import { formatBytes } from '../../stores/metrics'
+import { formatBytes } from '../../utils/format'
 import ResmonLineChart, { type ResmonChartFrame, type ResmonChartSeries } from './ResmonLineChart.vue'
+import ResmonRangeBar from './ResmonRangeBar.vue'
 import { NO_DATA, formatPercent } from './resmonFormat'
+import { placeholderHistoryChartSeries, toHistoryChartSeries, useResmonHistory, type HistoryMetricDef } from './useResmonHistory'
+import type { ResmonRangeKey } from './resmonRange'
 
 const props = defineProps<{
   /** 最近一拍资源详情；尚未加载时为 null。 */
@@ -21,6 +26,23 @@ const MEM_SERIES: ResmonChartSeries[] = [
   { label: '已用', color: '#2563eb' },
   { label: '可用', color: '#16a34a' },
 ]
+
+/** 当前曲线范围：默认实时。 */
+const range = ref<ResmonRangeKey>('live')
+/** 历史曲线的基础定义：已用与总量。 */
+const HISTORY_DEFS = computed<HistoryMetricDef[]>(() => [
+  { metric: 'memory.used', label: '已用', color: '#2563eb' },
+  { metric: 'memory.total', label: '总量', color: '#94a3b8' },
+])
+/** 历史曲线查询结果。 */
+const history = useResmonHistory(HISTORY_DEFS, range)
+/** 历史档传给图表的序列：无点时用基础定义的占位空序列，保持历史模式（空图 + 图例「—」）而不回退实时曲线。 */
+const historySeries = computed(() => {
+  if (range.value === 'live') return undefined
+  const series = history.series.value
+  // 有历史点时按解析结果绘制；无点（新装、加载中或失败）时用基础定义的占位空序列，保持历史模式。
+  return series.length > 0 ? toHistoryChartSeries(series) : placeholderHistoryChartSeries(HISTORY_DEFS.value)
+})
 
 /** 当前内存数据。 */
 const mem = computed(() => props.detail?.mem)
@@ -100,8 +122,18 @@ const swapText = computed(() => (mem.value ? `${formatBytes(mem.value.swapUsed)}
       </div>
 
       <div class="chart-card">
-        <h3>内存使用（字节）</h3>
-        <ResmonLineChart :series="MEM_SERIES" :frame="frame" :format-value="formatBytes" :format-axis="formatBytes" />
+        <div class="chart-head">
+          <h3>内存使用（字节）</h3>
+          <ResmonRangeBar v-model="range" />
+        </div>
+        <p v-if="history.error.value" class="panel-error" data-testid="history-error">{{ history.error.value }}</p>
+        <ResmonLineChart
+          :series="MEM_SERIES"
+          :frame="frame"
+          :history="historySeries"
+          :format-value="formatBytes"
+          :format-axis="formatBytes"
+        />
       </div>
 
       <div class="cards">
@@ -146,6 +178,24 @@ const swapText = computed(() => (mem.value ? `${formatBytes(mem.value.swapUsed)}
   border: 1px solid #e2e8f0;
   border-radius: 8px;
   background: #fff;
+}
+.chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.chart-head h3 {
+  margin: 0;
+}
+.panel-error {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 12px;
 }
 .chart-card h3,
 .table-card h3 {

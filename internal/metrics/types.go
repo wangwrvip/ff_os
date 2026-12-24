@@ -1,7 +1,7 @@
-// Package metrics 实现主机状态采样（CPU/内存/磁盘/网络/温度）、实时广播 Hub 与分钟级历史聚合。
+// Package metrics 实现主机状态采样（CPU/内存/磁盘/网络/温度）与分钟级历史聚合，供资源管理器使用。
 package metrics
 
-// Snapshot 是单次采样得到的完整主机状态快照（JSON 字段供前端与 WebSocket 使用）。
+// Snapshot 是单次采样得到的完整主机状态快照，供历史聚合使用。
 type Snapshot struct {
 	Ts           int64         `json:"ts"`
 	CPUUsage     float64       `json:"cpuUsage"`

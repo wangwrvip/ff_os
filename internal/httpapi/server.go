@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"ffos/internal/apps"
@@ -52,12 +51,10 @@ type Server struct {
 	gateway      *gateway.Handler
 	collector    *metrics.Collector
 	history      *metrics.History
-	hub          *metrics.Hub
 	resmon       *metrics.DetailSampler
 	// internalApps 是编译期启用的内部应用集合：决定注册哪些应用的路由、构造哪些服务。
 	// 未启用应用对应的上面的服务字段保持 nil。
 	internalApps internalapps.Set
-	wsActive     atomic.Int32
 }
 
 // WithPlatform 注入平台适配器（测试使用 fake Provider；nil 时忽略）。
@@ -87,17 +84,14 @@ func WithFiles(svc *files.Service) ServerOption {
 	}
 }
 
-// WithMetrics 注入状态监控组件（collector/history/hub 为 nil 时保留默认实例）。
-func WithMetrics(collector *metrics.Collector, history *metrics.History, hub *metrics.Hub) ServerOption {
+// WithResmonMetrics 注入资源管理器的历史采集组件（collector/history 为 nil 时保留默认实例）。
+func WithResmonMetrics(collector *metrics.Collector, history *metrics.History) ServerOption {
 	return func(s *Server) {
 		if collector != nil {
 			s.collector = collector
 		}
 		if history != nil {
 			s.history = history
-		}
-		if hub != nil {
-			s.hub = hub
 		}
 	}
 }
@@ -133,7 +127,7 @@ func WithInternalApps(set internalapps.Set) ServerOption {
 
 // NewServer 创建 HTTP 服务实例（默认时钟为 time.Now，默认启用全部内部应用）。
 // 各应用依赖的服务只在对应内部应用启用、且未被选项注入时才创建默认实例；
-// 生产入口 serve 会通过 WithFiles、WithMetrics、WithApps 注入与后台任务共享的实例。
+// 生产入口 serve 会通过 WithFiles、WithResmonMetrics、WithApps 注入与后台任务共享的实例。
 func NewServer(db *sql.DB, cfg config.Config, opts ...ServerOption) *Server {
 	// 文件管理固定根来自配置 data_root；测试/嵌入场景未设置 data_root 时回退到 data_dir，
 	// 以避免在未配置时访问当前工作目录。
@@ -151,7 +145,7 @@ func NewServer(db *sql.DB, cfg config.Config, opts ...ServerOption) *Server {
 	s.limiter = auth.NewRateLimiter(loginMaxFailures, loginLockoutWindow, func() time.Time { return s.now() })
 	// 额外按来源 IP 限速，防止攻击者不断更换用户名绕过 username|IP 限速并灌入失败审计日志。
 	s.ipLimiter = auth.NewRateLimiter(loginMaxFailures*4, loginLockoutWindow, func() time.Time { return s.now() })
-	// 选项先于默认服务应用：调用方通过 WithFiles、WithMetrics、WithApps 注入的实例优先，
+	// 选项先于默认服务应用：调用方通过 WithFiles、WithResmonMetrics、WithApps 注入的实例优先，
 	// initAppServices 只为仍然为 nil 的依赖创建默认实例。
 	for _, opt := range opts {
 		opt(s)
@@ -185,20 +179,17 @@ func (s *Server) initAppServices(dataRoot string) {
 	if s.internalApps.Enabled("settings") && s.dockerDaemon == nil {
 		s.dockerDaemon = dockerdaemon.New("/etc/docker/daemon.json", dockerdaemon.ExecRunner{})
 	}
-	if s.internalApps.Enabled("metrics") {
+	// 资源管理器：按需采样器（实时）与历史采集组件（后台采集器 + 1 分钟聚合历史）。
+	if s.internalApps.Enabled("resource-manager") {
+		if s.resmon == nil {
+			s.resmon = metrics.NewDetailSampler(metrics.Options{})
+		}
 		if s.collector == nil {
 			s.collector = metrics.NewCollector(metrics.Options{})
 		}
 		if s.history == nil {
 			s.history = metrics.NewHistory(s.db, 7*24*time.Hour, time.Now)
 		}
-		if s.hub == nil {
-			s.hub = metrics.NewHub()
-		}
-	}
-	// 资源管理器只按请求采样，没有后台任务，所以只有一个采样器实例；它与状态监控互不依赖。
-	if s.internalApps.Enabled("resource-manager") && s.resmon == nil {
-		s.resmon = metrics.NewDetailSampler(metrics.Options{})
 	}
 }
 
@@ -229,9 +220,6 @@ func (s *Server) routes() {
 	}
 	if s.internalApps.Enabled("apps") {
 		s.registerAppsRoutes()
-	}
-	if s.internalApps.Enabled("metrics") {
-		s.registerMetricsRoutes()
 	}
 	if s.internalApps.Enabled("resource-manager") {
 		s.registerResmonRoutes()
@@ -314,19 +302,12 @@ func (s *Server) registerAppsRoutes() {
 	s.mux.Handle("/apps/", s.requireUser(s.handleAppGateway))
 }
 
-// registerMetricsRoutes 注册状态监控应用的路由。
-func (s *Server) registerMetricsRoutes() {
-	// 状态监控：当前快照、历史查询与 WebSocket 实时推送均要求登录。
-	s.mux.HandleFunc("GET /api/v1/metrics/current", s.requireUser(s.handleMetricsCurrent))
-	s.mux.HandleFunc("GET /api/v1/metrics/history", s.requireUser(s.handleMetricsHistory))
-	s.mux.HandleFunc("GET /api/v1/ws", s.requireUser(s.handleWS))
-}
-
 // registerResmonRoutes 注册资源管理器应用的路由（只读）。
-// 性能数据登录即可查看；进程列表仅管理员——进程名会暴露设备上运行着哪些服务，普通用户用不到。
+// 性能数据与历史登录即可查看；进程列表仅管理员——进程名会暴露设备上运行着哪些服务，普通用户用不到。
 func (s *Server) registerResmonRoutes() {
 	s.mux.HandleFunc("GET /api/v1/resmon/summary", s.requireUser(s.handleResmonSummary))
 	s.mux.HandleFunc("GET /api/v1/resmon/processes", s.requireAdmin(s.handleResmonProcesses))
+	s.mux.HandleFunc("GET /api/v1/resmon/history", s.requireUser(s.handleResmonHistory))
 }
 
 // SessionUser 是从会话解析出的当前用户上下文。

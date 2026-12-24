@@ -1,9 +1,14 @@
 /**
- * 资源管理器 API 封装：实时资源详情与进程列表。
+ * 资源管理器 API 封装：实时资源详情、进程列表与分钟聚合历史。
  * 字段与后端 internal/metrics/detail.go 的 JSON 形状一一对应（camelCase）。
  */
 import { api } from './client'
-import type { Temperature } from './metrics'
+
+/** 温度传感器读数（摄氏度）。 */
+export interface Temperature {
+  name: string
+  celsius: number
+}
 
 /** CPU 静态信息（首次采样后不变）。 */
 export interface ResmonCpuInfo {
@@ -124,4 +129,34 @@ export async function getResmonSummary(signal?: AbortSignal): Promise<ResmonDeta
 /** 获取进程列表（仅管理员）；signal 用于调用方停止轮询时中止请求。 */
 export async function getResmonProcesses(signal?: AbortSignal): Promise<ResmonProcessList> {
   return api<ResmonProcessList>('GET', '/api/v1/resmon/processes', undefined, { signal })
+}
+
+/** 分钟聚合历史点；label 区分同一指标下的不同网卡/挂载点/设备。 */
+export interface ResmonHistoryPoint {
+  ts: number
+  label?: string
+  avg: number
+  max: number
+}
+
+/**
+ * 查询指定指标的历史聚合点。
+ * 参数：metric — 历史指标名（如 cpu.usage、memory.used）；from、to — 秒级 Unix 时间戳。
+ * 返回：按 ts 升序的聚合点；请求失败时抛出 ApiError。
+ * 注意：历史表沿用 metrics_history，指标名与后端 internal/metrics/history.go 一致。
+ */
+export async function getResmonHistory(
+  metric: string,
+  from: number,
+  to: number,
+  signal?: AbortSignal,
+): Promise<ResmonHistoryPoint[]> {
+  const query = new URLSearchParams({ metric, from: String(from), to: String(to) })
+  const resp = await api<{ points: ResmonHistoryPoint[] }>(
+    'GET',
+    `/api/v1/resmon/history?${query.toString()}`,
+    undefined,
+    { signal },
+  )
+  return resp.points ?? []
 }

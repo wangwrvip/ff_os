@@ -146,9 +146,9 @@ func runServe(cfg config.Config, stderr io.Writer) int {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_ = httpServer.Shutdown(shutdownCtx)
-		// 退出前把最后一个未满分钟的历史聚合落库（状态监控未启用时不做任何事）。
+		// 退出前把最后一个未满分钟的历史聚合落库（资源管理器未启用时不做任何事）。
 		if err := comps.flushHistory(shutdownCtx); err != nil {
-			log.Printf("metrics flush: %v", err)
+			log.Printf("resmon flush: %v", err)
 		}
 		if err := <-errCh; err != nil && !errors.Is(err, http.ErrServerClosed) {
 			fmt.Fprintf(stderr, "serve: %v\n", err)
@@ -173,8 +173,7 @@ type serveComponents struct {
 	fileSvc *files.Service
 	// manager 是应用中心的管理器；apps 未启用时为 nil。
 	manager *apps.Manager
-	// hub、history、collector 是状态监控的推送、历史与采集组件；metrics 未启用时三者均为 nil。
-	hub       *metrics.Hub
+	// history、collector 是资源管理器的历史与采集组件；resource-manager 未启用时二者均为 nil。
 	history   *metrics.History
 	collector *metrics.Collector
 }
@@ -193,7 +192,7 @@ func (c *serveComponents) serverOptions() []httpapi.ServerOption {
 		opts = append(opts, httpapi.WithFiles(c.fileSvc))
 	}
 	if c.collector != nil {
-		opts = append(opts, httpapi.WithMetrics(c.collector, c.history, c.hub))
+		opts = append(opts, httpapi.WithResmonMetrics(c.collector, c.history))
 	}
 	if c.manager != nil {
 		opts = append(opts, httpapi.WithApps(c.manager))
@@ -204,7 +203,7 @@ func (c *serveComponents) serverOptions() []httpapi.ServerOption {
 // flushHistory 把监控历史中最后一个未满分钟的聚合落库。
 // 参数：ctx — 超时控制，不能为 nil。
 // 返回：落库失败时的错误。
-// 错误：metrics 未启用（history 为 nil）时不做任何事，直接返回 nil。
+// 错误：资源管理器未启用（history 为 nil）时不做任何事，直接返回 nil。
 // 注意：只在进程退出路径调用一次。
 func (c *serveComponents) flushHistory(ctx context.Context) error {
 	if c.history == nil {
@@ -218,19 +217,17 @@ func (c *serveComponents) flushHistory(ctx context.Context) error {
 // selection — 启用的内部应用集合，不能为 nil。
 // 返回：装配好的组件；出错时为 nil。
 // 错误：files 启用但固定文件空间无法初始化时返回 ensure files root 错误，调用方必须拒绝启动。
-// 注意：metrics 启用时会启动采集与历史清理两个协程，因此必须在 ctx 可取消之后调用。
+// 注意：resource-manager 启用时会启动采集与历史清理两个协程，因此必须在 ctx 可取消之后调用。
 func startComponents(ctx context.Context, cfg config.Config, db *sql.DB, selection internalapps.Set) (*serveComponents, error) {
 	comps := &serveComponents{selection: selection}
-	if selection.Enabled("metrics") {
-		// 状态监控：读取已保存的设置项作为采样间隔/保留期初始值；每日清理过期历史。
+	if selection.Enabled("resource-manager") {
+		// 资源管理器历史：读取已保存的设置项作为采样间隔/保留期初始值；每日清理过期历史。
 		sampleInterval, retention := loadMetricsSettings(ctx, db)
-		comps.hub = metrics.NewHub()
 		comps.history = metrics.NewHistory(db, retention, time.Now)
 		comps.collector = metrics.NewCollector(metrics.Options{Interval: sampleInterval})
 		go comps.collector.Start(ctx, func(snap metrics.Snapshot) {
-			comps.hub.Publish(snap)
 			if err := comps.history.Record(ctx, snap); err != nil {
-				log.Printf("metrics record: %v", err)
+				log.Printf("resmon record: %v", err)
 			}
 		})
 		go runHistoryCleanup(ctx, comps.history)
@@ -305,7 +302,7 @@ func equalStringSlices(a, b []string) bool {
 	return true
 }
 
-// loadMetricsSettings 从 settings 表读取采样间隔与历史保留期；缺失或非法时使用默认 2 秒 / 7 天。
+// loadMetricsSettings 从 settings 表读取资源管理器的采样间隔与历史保留期（resmon.* 键）；缺失或非法时使用默认 2 秒 / 7 天。
 func loadMetricsSettings(ctx context.Context, db *sql.DB) (interval, retention time.Duration) {
 	interval = 2 * time.Second
 	retention = 7 * 24 * time.Hour
@@ -324,11 +321,11 @@ func loadMetricsSettings(ctx context.Context, db *sql.DB) (interval, retention t
 			continue
 		}
 		switch k {
-		case "metrics.sample_interval_seconds":
+		case "resmon.sample_interval_seconds":
 			if n >= 1 && n <= 5 {
 				interval = time.Duration(n) * time.Second
 			}
-		case "metrics.retention_days":
+		case "resmon.retention_days":
 			if n >= 1 && n <= 90 {
 				retention = time.Duration(n) * 24 * time.Hour
 			}
@@ -337,11 +334,11 @@ func loadMetricsSettings(ctx context.Context, db *sql.DB) (interval, retention t
 	return interval, retention
 }
 
-// runHistoryCleanup 每日清理超过保留期的历史监控数据。
+// runHistoryCleanup 每日清理超过保留期的资源管理器历史数据。
 func runHistoryCleanup(ctx context.Context, history *metrics.History) {
 	cleanup := func() {
 		if err := history.Cleanup(ctx); err != nil {
-			log.Printf("metrics cleanup: %v", err)
+			log.Printf("resmon cleanup: %v", err)
 		}
 	}
 	cleanup()

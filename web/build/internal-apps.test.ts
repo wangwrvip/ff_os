@@ -98,7 +98,7 @@ describe('renderVirtualModule', () => {
     const code = renderVirtualModule(apps, ['files', 'settings'], REPO_ROOT)
     expect(code).toContain(`'${view('FilesView.vue')}'`)
     expect(code).toContain(`'${view('SettingsView.vue')}'`)
-    expect(code).not.toMatch(/DeviceView|MetricsView|AppsView/)
+    expect(code).not.toMatch(/DeviceView|AppsView|ResourceMonitorView/)
     expect(code).toContain(idsExport(['files', 'settings']))
   })
 

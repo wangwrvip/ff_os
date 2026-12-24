@@ -2,7 +2,8 @@
 /**
  * 资源管理器主视图（内置应用 resource-manager，TASK-005）。
  * - 顶层分区「性能」（默认）与「进程」；
- * - 性能下四个子标签：概览（默认）、CPU、内存、网络，共享同一个 summary 轮询（3 秒），数据通过 props 下发；
+ * - 性能下五个子标签：概览（默认）、CPU、内存、网络、磁盘，共享同一个 summary 轮询（3 秒），数据通过 props 下发；
+ * - CPU、内存、网络、磁盘子标签的曲线区提供「实时 / 1 小时 / 6 小时 / 24 小时 / 7 天」范围切换，历史档查询 /api/v1/resmon/history；
  * - processes 轮询仅在「进程」分区激活时运行，且当前用户不是管理员时不请求、直接显示提示；
  * - 请求失败时保留上一次的数据并显示错误提示，不打断后续轮询（见 useResmonPolling）；
  * - 卸载时停止两个轮询。
@@ -16,12 +17,13 @@ import ResmonOverview from './resmon/ResmonOverview.vue'
 import ResmonCpu from './resmon/ResmonCpu.vue'
 import ResmonMemory from './resmon/ResmonMemory.vue'
 import ResmonNetwork from './resmon/ResmonNetwork.vue'
+import ResmonDisk from './resmon/ResmonDisk.vue'
 import ResmonProcesses from './resmon/ResmonProcesses.vue'
 
 /** 顶层分区键。 */
 type Section = 'performance' | 'processes'
 /** 性能分区的子标签键。 */
-type PerformanceTab = 'overview' | 'cpu' | 'memory' | 'network'
+type PerformanceTab = 'overview' | 'cpu' | 'memory' | 'network' | 'disk'
 
 /** 顶层分区定义。 */
 const SECTIONS: ReadonlyArray<{ key: Section; label: string }> = [
@@ -34,6 +36,7 @@ const TABS: ReadonlyArray<{ key: PerformanceTab; label: string }> = [
   { key: 'cpu', label: 'CPU' },
   { key: 'memory', label: '内存' },
   { key: 'network', label: '网络' },
+  { key: 'disk', label: '磁盘' },
 ]
 
 const auth = useAuthStore()
@@ -133,7 +136,8 @@ const processesError = processesPolling.error
       <ResmonOverview v-if="tab === 'overview'" :detail="detail" />
       <ResmonCpu v-else-if="tab === 'cpu'" :detail="detail" />
       <ResmonMemory v-else-if="tab === 'memory'" :detail="detail" />
-      <ResmonNetwork v-else :detail="detail" />
+      <ResmonNetwork v-else-if="tab === 'network'" :detail="detail" />
+      <ResmonDisk v-else :detail="detail" />
     </template>
 
     <p v-else-if="!isAdmin" class="empty-hint" data-testid="processes-forbidden">仅管理员可查看进程列表</p>

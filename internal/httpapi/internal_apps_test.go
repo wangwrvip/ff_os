@@ -67,13 +67,10 @@ var routeOwners = map[string]string{
 	"GET /api/v1/apps/{id}/logs":     "apps",
 	"GET /api/v1/apps/{id}/icon":     "apps",
 	"/apps/":                         "apps",
-	// metrics：当前快照、历史与 WebSocket。
-	"GET /api/v1/metrics/current": "metrics",
-	"GET /api/v1/metrics/history": "metrics",
-	"GET /api/v1/ws":              "metrics",
-	// resource-manager：资源管理器的按需采样（summary 登录即可，processes 仅管理员）。
+	// resource-manager：按需采样（summary 登录即可、processes 仅管理员）与历史查询。
 	"GET /api/v1/resmon/summary":   "resource-manager",
 	"GET /api/v1/resmon/processes": "resource-manager",
+	"GET /api/v1/resmon/history":   "resource-manager",
 }
 
 // muxPattern 匹配 s.mux.Handle / s.mux.HandleFunc 的第一个字符串字面量参数，即路由模式。

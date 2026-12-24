@@ -2,12 +2,17 @@
 /**
  * CPU 面板：型号与拓扑、实时曲线（总使用率 / 用户 / 系统 / IO 等待）、时间分解 / 负载 / 温度指标。
  * ratesValid 为 false 时时间分解（含总使用率）显示「—」，曲线沿用上一个点；负载与温度不依赖基线，照常显示。
- * 只接收一拍 detail（由主视图的 summary 轮询提供），自己不请求接口。
+ * 曲线区支持「实时 / 1 小时 / 6 小时 / 24 小时 / 7 天」切换：实时用 summary 轮询的 60 点滑动曲线，
+ * 历史档查询分钟聚合数据（指标 cpu.usage）。
+ * 只接收一拍 detail（由主视图的 summary 轮询提供），自己不请求实时接口。
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { ResmonDetail } from '../../api/resmon'
 import ResmonLineChart, { type ResmonChartFrame, type ResmonChartSeries } from './ResmonLineChart.vue'
+import ResmonRangeBar from './ResmonRangeBar.vue'
 import { NO_DATA, formatCelsius, formatPercent, temperatureClass } from './resmonFormat'
+import { placeholderHistoryChartSeries, toHistoryChartSeries, useResmonHistory, type HistoryMetricDef } from './useResmonHistory'
+import type { ResmonRangeKey } from './resmonRange'
 
 const props = defineProps<{
   /** 最近一拍资源详情；尚未加载时为 null。 */
@@ -21,6 +26,22 @@ const CPU_SERIES: ResmonChartSeries[] = [
   { label: '系统', color: '#f59e0b' },
   { label: 'IO 等待', color: '#dc2626' },
 ]
+
+/** 当前曲线范围：默认实时。 */
+const range = ref<ResmonRangeKey>('live')
+/** 历史曲线的基础定义（CPU 使用率单序列）。 */
+const HISTORY_DEFS = computed<HistoryMetricDef[]>(() => [
+  { metric: 'cpu.usage', label: 'CPU 使用率', color: '#2563eb' },
+])
+/** 历史曲线查询结果。 */
+const history = useResmonHistory(HISTORY_DEFS, range)
+/** 历史档传给图表的序列：无点时用基础定义的占位空序列，保持历史模式（空图 + 图例「—」）而不回退实时曲线。 */
+const historySeries = computed(() => {
+  if (range.value === 'live') return undefined
+  const series = history.series.value
+  // 有历史点时按解析结果绘制；无点（新装、加载中或失败）时用基础定义的占位空序列，保持历史模式。
+  return series.length > 0 ? toHistoryChartSeries(series) : placeholderHistoryChartSeries(HISTORY_DEFS.value)
+})
 
 /** 是否已有有效基线（决定时间分解能否显示）。 */
 const valid = computed(() => props.detail?.ratesValid === true)
@@ -67,8 +88,18 @@ function pct(value: number | undefined): string {
       </div>
 
       <div class="chart-card">
-        <h3>CPU 使用率 (%)</h3>
-        <ResmonLineChart :series="CPU_SERIES" :frame="frame" :y-max="100" :format-value="formatPercent" />
+        <div class="chart-head">
+          <h3>CPU 使用率 (%)</h3>
+          <ResmonRangeBar v-model="range" />
+        </div>
+        <p v-if="history.error.value" class="panel-error" data-testid="history-error">{{ history.error.value }}</p>
+        <ResmonLineChart
+          :series="CPU_SERIES"
+          :frame="frame"
+          :history="historySeries"
+          :y-max="100"
+          :format-value="formatPercent"
+        />
       </div>
 
       <div class="cards">

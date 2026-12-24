@@ -4,7 +4,7 @@
  * - 管理员：用户管理（创建/禁用/改角色/重置密码/删除）、文件空间（只读展示配置 data_root
  *   下的固定根）、用户授权（选择用户 + 勾选固定根与 rw/ro 保存）；
  * - 普通用户：仅显示修改密码表单（校验当前密码）。
- * 「文件空间」「用户授权」页签只在文件管理编入本次构建时显示，「监控设置」页签只在状态监控编入时显示。
+ * 「文件空间」「用户授权」页签只在文件管理编入本次构建时显示，「监控设置」页签只在资源管理器编入时显示。
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
@@ -40,8 +40,8 @@ const isAdmin = computed(() => auth.user?.role === 'admin')
 const activeTab = ref<AdminTab>('users')
 /** 文件管理是否编入本次构建：「文件空间」「用户授权」页签依赖文件根接口，未编入时隐藏。 */
 const filesEnabled = isInternalAppEnabled('files')
-/** 状态监控是否编入本次构建：「监控设置」页签调整的是监控采样参数，未编入时隐藏。 */
-const metricsEnabled = isInternalAppEnabled('metrics')
+/** 资源管理器是否编入本次构建：「监控设置」页签调整的是资源管理器采样与历史参数，未编入时隐藏。 */
+const metricsEnabled = isInternalAppEnabled('resource-manager')
 /** 页内状态提示。 */
 const statusMessage = ref('')
 
@@ -277,8 +277,8 @@ const settingsError = ref('')
 async function loadMetricsSettings(): Promise<void> {
   try {
     const settings = await getSettings()
-    settingsForm.interval = settings['metrics.sample_interval_seconds'] ?? '2'
-    settingsForm.retention = settings['metrics.retention_days'] ?? '7'
+    settingsForm.interval = settings['resmon.sample_interval_seconds'] ?? '2'
+    settingsForm.retention = settings['resmon.retention_days'] ?? '7'
     settingsError.value = ''
   } catch (err) {
     settingsError.value = `加载监控设置失败：${errorMessage(err)}`
@@ -300,11 +300,11 @@ async function saveMetricsSettings(): Promise<void> {
   }
   try {
     const updated = await updateSettings({
-      'metrics.sample_interval_seconds': String(interval),
-      'metrics.retention_days': String(retention),
+      'resmon.sample_interval_seconds': String(interval),
+      'resmon.retention_days': String(retention),
     })
-    settingsForm.interval = updated['metrics.sample_interval_seconds'] ?? String(interval)
-    settingsForm.retention = updated['metrics.retention_days'] ?? String(retention)
+    settingsForm.interval = updated['resmon.sample_interval_seconds'] ?? String(interval)
+    settingsForm.retention = updated['resmon.retention_days'] ?? String(retention)
     setStatus('监控设置已保存')
   } catch (err) {
     settingsError.value = `保存监控设置失败：${errorMessage(err)}`
@@ -534,7 +534,7 @@ onMounted(async () => {
       <!-- 监控设置 -->
       <section v-if="metricsEnabled" v-show="activeTab === 'metrics'" class="settings-panel" data-testid="panel-metrics">
         <form class="inline-form" data-testid="metrics-settings-form" @submit.prevent="saveMetricsSettings">
-          <h3>状态监控设置</h3>
+          <h3>资源管理器设置</h3>
           <div class="form-row">
             <label>
               采样间隔（秒，1～5）

@@ -9,14 +9,14 @@ import (
 
 // settingsDefaults 是白名单设置项的默认值。
 var settingsDefaults = map[string]string{
-	"metrics.sample_interval_seconds": "2",
-	"metrics.retention_days":          "7",
+	"resmon.sample_interval_seconds": "2",
+	"resmon.retention_days":          "7",
 }
 
 // settingsRules 是白名单设置项的取值范围。
 var settingsRules = map[string]struct{ min, max int }{
-	"metrics.sample_interval_seconds": {1, 5},
-	"metrics.retention_days":          {1, 90},
+	"resmon.sample_interval_seconds": {1, 5},
+	"resmon.retention_days":          {1, 90},
 }
 
 // loadSettings 读取全部设置（默认值 + 数据库覆盖值）。
@@ -99,19 +99,19 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "INTERNAL", "internal server error")
 		return
 	}
-	s.applyMetricsSettings(settings)
+	s.applyResmonSettings(settings)
 	writeJSON(w, http.StatusOK, map[string]any{"settings": settings})
 }
 
-// applyMetricsSettings 把设置项即时应用到采集器与历史聚合器（设计 5.1 立即生效）。
-func (s *Server) applyMetricsSettings(settings map[string]string) {
+// applyResmonSettings 把设置项即时应用到资源管理器的采集器与历史聚合器（设计 5.1 立即生效）。
+func (s *Server) applyResmonSettings(settings map[string]string) {
 	if s.collector != nil {
-		if n, err := strconv.Atoi(settings["metrics.sample_interval_seconds"]); err == nil && n > 0 {
+		if n, err := strconv.Atoi(settings["resmon.sample_interval_seconds"]); err == nil && n > 0 {
 			s.collector.SetInterval(time.Duration(n) * time.Second)
 		}
 	}
 	if s.history != nil {
-		if n, err := strconv.Atoi(settings["metrics.retention_days"]); err == nil && n > 0 {
+		if n, err := strconv.Atoi(settings["resmon.retention_days"]); err == nil && n > 0 {
 			s.history.SetRetention(time.Duration(n) * 24 * time.Hour)
 		}
 	}

@@ -1,9 +1,9 @@
 /**
  * 资源管理器的展示格式化、阈值与「合计」口径：全部是纯函数，供各面板共用，避免重复逻辑。
- * 字节与速率格式化复用状态监控 store 导出的 formatBytes。
+ * 字节与速率格式化复用 utils/format 导出的 formatBytes。
  */
-import { formatBytes } from '../../stores/metrics'
-import type { Temperature } from '../../api/metrics'
+import { formatBytes } from '../../utils/format'
+import type { Temperature } from '../../api/resmon'
 
 /** 「无数据」占位符：首轮无基线、设备未跟踪、尚未加载时统一显示全角破折号。 */
 export const NO_DATA = '—'

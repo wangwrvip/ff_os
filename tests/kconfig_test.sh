@@ -140,9 +140,9 @@ fi
 
 # 2) 有 .config 时按它裁剪；在别的目录用 -C 调用，读取的仍是仓库根规则下的配置。
 log "2) 有 .config 时按它裁剪"
-mkcfg "$CFG" APP_DEVICES APP_METRICS
+mkcfg "$CFG" APP_DEVICES APP_RESOURCE_MANAGER
 # 关闭这两个之后应剩下的应用（从全部应用里去掉它们，新增应用时不需要改这里）。
-ON="$(without "$ALL_APPS" devices metrics)"
+ON="$(without "$ALL_APPS" devices resource-manager)"
 [ "$(KCONFIG_CONFIG=$CFG python3 "$ROOT/tools/kconfig/ffos_config.py" source)" = "config" ] || fail "source 应为 config"
 [ "$(KCONFIG_CONFIG=$CFG python3 "$ROOT/tools/kconfig/ffos_config.py" apps)" = "$ON" ] || fail "apps 的输出不符合 .config"
 EXPAND="$(cd /tmp && KCONFIG_CONFIG=$CFG make -C "$ROOT" -n build)"
@@ -163,8 +163,8 @@ grep -q -F -- 'compileSelection=files' <<< "$EXPAND" || fail "APPS=files 应覆�
 
 # 4) 旧的 .config 缺少条目：缺失的按默认值编入。
 log "4) 旧的 .config 缺少条目"
-printf 'CONFIG_APP_FILES=y\n# CONFIG_APP_METRICS is not set\n' > "$CFG"
-[ "$(KCONFIG_CONFIG=$CFG python3 "$ROOT/tools/kconfig/ffos_config.py" apps)" = "$(without "$ALL_APPS" metrics)" ] || fail "缺失的条目应按默认值编入"
+printf 'CONFIG_APP_FILES=y\n# CONFIG_APP_RESOURCE_MANAGER is not set\n' > "$CFG"
+[ "$(KCONFIG_CONFIG=$CFG python3 "$ROOT/tools/kconfig/ffos_config.py" apps)" = "$(without "$ALL_APPS" resource-manager)" ] || fail "缺失的条目应按默认值编入"
 
 # 5) 全部取消：构建失败，不产生二进制。
 log "5) 全部取消"
@@ -187,7 +187,7 @@ grep -q 'warning' "$TMP/broken.log" || fail "构建日志应包含 kconfiglib �
 
 # 7) 真实构建：产物的选择标记与 .config 一致，被关闭的应用的接口不存在。
 log "7) 真实构建"
-mkcfg "$CFG" APP_DEVICES APP_METRICS
+mkcfg "$CFG" APP_DEVICES APP_RESOURCE_MANAGER
 if ! KCONFIG_CONFIG=$CFG make -C "$ROOT" build OUTPUT="$TMP/ffos-kconfig" > "$TMP/build.log" 2>&1; then
   tail -20 "$TMP/build.log" >&2 || true
   fail "按 .config 裁剪构建失败"
@@ -219,12 +219,10 @@ CSRF="$(json_path csrfToken < "$TMP/body")"
 [ -n "$CSRF" ] || fail "setup 响应缺少 csrfToken"
 req GET /api/v1/device/info ""
 expect 404 "被关闭的应用（设备管理）的接口"
-req GET /api/v1/metrics/current ""
-expect 404 "被关闭的应用（状态监控）的接口"
+req GET /api/v1/resmon/summary ""
+expect 404 "被关闭的应用（资源管理器）的接口"
 req GET /api/v1/files/roots ""
 expect 200 "仍然启用的应用（文件管理）的接口"
-req GET /api/v1/resmon/summary ""
-expect 200 "仍然启用的应用（资源管理器）的接口"
 stop_ffos
 
 # 8) 会触发构建的脚本忽略本地 .config：在仓库根放一份裁剪配置后运行集成冒烟，应按全量构建并通过。

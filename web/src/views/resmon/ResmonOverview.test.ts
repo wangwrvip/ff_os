@@ -84,6 +84,8 @@ describe('ResmonOverview', () => {
     // 多张网卡的速率合计：接收 2048 + 1024，发送 1024 + 1024。
     expect(wrapper.find('[data-testid="overview-net-receive"]').text()).toBe('3.0 KB/s')
     expect(wrapper.find('[data-testid="overview-net-transmit"]').text()).toBe('2.0 KB/s')
+    // 负载（1 / 5 / 15 分钟）并入概览卡片。
+    expect(wrapper.find('[data-testid="overview-load"]').text()).toBe('0.52 / 0.31 / 0.18')
     // 磁盘速率只合计被跟踪的磁盘。
     expect(wrapper.find('[data-testid="overview-disk-read"]').text()).toBe('1.0 MB/s')
     expect(wrapper.find('[data-testid="overview-disk-write"]').text()).toBe('512.0 KB/s')
@@ -160,6 +162,8 @@ describe('ResmonOverview', () => {
     )
     expect(wrapper.find('[data-testid="overview-net-receive"]').text()).toBe('3.0 KB/s')
     expect(wrapper.find('[data-testid="overview-net-transmit"]').text()).toBe('2.0 KB/s')
+    // 负载（1 / 5 / 15 分钟）并入概览卡片。
+    expect(wrapper.find('[data-testid="overview-load"]').text()).toBe('0.52 / 0.31 / 0.18')
   })
 
   it('一张物理网卡都没有时网络合计显示「—」，不退回去累加虚拟网卡', () => {
@@ -184,6 +188,8 @@ describe('ResmonOverview', () => {
     const wrapper = mountOverview(makeDetail({ networks: legacyNetworks }))
     expect(wrapper.find('[data-testid="overview-net-receive"]').text()).toBe('3.0 KB/s')
     expect(wrapper.find('[data-testid="overview-net-transmit"]').text()).toBe('2.0 KB/s')
+    // 负载（1 / 5 / 15 分钟）并入概览卡片。
+    expect(wrapper.find('[data-testid="overview-load"]').text()).toBe('0.52 / 0.31 / 0.18')
   })
 
   it('CPU 最高温度不低于 65°C 用警告类名、不低于 75°C 用危险类名', () => {

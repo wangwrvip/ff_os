@@ -173,7 +173,7 @@ BIN_A="$ROOT/build/ffos-files-settings"
 [ -x "$BIN_A" ] || fail "缺少裁剪产物 $BIN_A"
 [ "$(dist_apps)" = "files,settings" ] || fail "前端选择标记应为 files,settings，实际 $(dist_apps)"
 asset_has 'files-view' && asset_has 'settings-view' || fail "裁剪产物缺少选中应用的视图"
-asset_lacks 'device-view' && asset_lacks 'metrics-view' && asset_lacks 'apps-view' || fail "裁剪产物不应包含未选应用的视图"
+asset_lacks 'device-view' && asset_lacks 'apps-view' || fail "裁剪产物不应包含未选应用的视图"
 asset_lacks '设备管理' && asset_lacks '应用中心' || fail "裁剪产物不应包含未选应用的标题"
 asset_lacks 'resource-monitor-view' || fail "裁剪产物不应包含资源管理器"
 log "裁剪构建产物 OK"
@@ -203,8 +203,8 @@ req GET /api/v1/users ""
 expect 200 "users"
 [ -d "$ROOT_A/files" ] || fail "files 启用时固定根目录应被创建"
 
-for path in /api/v1/device/info /api/v1/device/storage /api/v1/metrics/current \
-  /api/v1/metrics/history /api/v1/apps /api/v1/ws /api/v1/resmon/summary /apps/com.example.static-hello/; do
+for path in /api/v1/device/info /api/v1/device/storage /api/v1/apps \
+  /api/v1/resmon/summary /api/v1/resmon/history /apps/com.example.static-hello/; do
   req GET "$path" ""
   expect 404 "被裁应用的路由 $path"
 done
@@ -279,7 +279,7 @@ log "前后端不一致被拒绝 OK"
 # 8) 收尾：入库的 web/dist 必须回到全量产物。
 log "8) 收尾检查"
 [ "$(dist_apps)" = "$ALL_APPS" ] || fail "脚本结束时 web/dist 应为全量产物，实际 $(dist_apps)"
-asset_has 'device-view' && asset_has 'metrics-view' && asset_has 'apps-view' && asset_has 'resource-monitor-view' || \
+asset_has 'device-view' && asset_has 'apps-view' && asset_has 'resource-monitor-view' || \
   fail "全量产物应包含全部内置应用的视图"
 log "全部内部应用裁剪检查通过"
 echo "FFOS_BUILD_SELECTION_OK"

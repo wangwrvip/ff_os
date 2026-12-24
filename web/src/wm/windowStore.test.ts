@@ -12,7 +12,7 @@ const appA: AppDef = {
   defaultWidth: 900,
   defaultHeight: 600,
 }
-const appB: AppDef = { id: 'metrics', title: '状态监控', icon: 'metrics', kind: 'native' }
+const appB: AppDef = { id: 'resource-manager', title: '资源管理器', icon: 'resource-manager', kind: 'native' }
 
 describe('windowStore', () => {
   beforeEach(() => {

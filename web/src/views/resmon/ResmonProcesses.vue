@@ -8,7 +8,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import type { ResmonProcess, ResmonProcessList } from '../../api/resmon'
-import { formatBytes } from '../../stores/metrics'
+import { formatBytes } from '../../utils/format'
 import { NO_DATA, formatPercent, formatRate, processStateText } from './resmonFormat'
 
 /** 可排序的列键（与 ResmonProcess 字段一一对应）。 */

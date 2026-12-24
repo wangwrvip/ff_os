@@ -37,7 +37,6 @@ func TestManifest(t *testing.T) {
 		"resource-manager": {"资源管理器", "web/src/views/ResourceMonitorView.vue", 1120, 700},
 		"files":            {"文件管理", "web/src/views/FilesView.vue", 960, 620},
 		"devices":          {"设备管理", "web/src/views/DeviceView.vue", 920, 640},
-		"metrics":          {"状态监控", "web/src/views/MetricsView.vue", 900, 620},
 		"apps":             {"应用中心", "web/src/views/AppsView.vue", 900, 620},
 		"settings":         {"系统设置", "web/src/views/SettingsView.vue", 920, 640},
 	}

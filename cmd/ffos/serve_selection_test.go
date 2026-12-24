@@ -45,11 +45,11 @@ func trimConfig(t *testing.T) config.Config {
 func TestStartComponentsSelection(t *testing.T) {
 	db := newSelectionDB(t)
 	cases := []struct {
-		spec                 string
-		files, apps, metrics bool
+		spec                string
+		files, apps, resmon bool
 	}{
 		{spec: "settings"},
-		{spec: "files,metrics", files: true, metrics: true},
+		{spec: "files,resource-manager", files: true, resmon: true},
 		{spec: "files,apps", files: true, apps: true},
 	}
 	for _, tc := range cases {
@@ -73,10 +73,10 @@ func TestStartComponentsSelection(t *testing.T) {
 			if (comps.manager != nil) != tc.apps {
 				t.Errorf("应用管理器是否创建 = %v，期望 %v", comps.manager != nil, tc.apps)
 			}
-			// 监控的三个组件必须同生同灭：只建其中一部分会让接口在访问 nil 时崩溃。
-			if (comps.collector != nil) != tc.metrics || (comps.history != nil) != tc.metrics || (comps.hub != nil) != tc.metrics {
-				t.Errorf("监控组件是否创建 = collector %v / history %v / hub %v，期望均为 %v",
-					comps.collector != nil, comps.history != nil, comps.hub != nil, tc.metrics)
+			// 资源管理器的采集器与历史必须同生同灭：只建其中一部分会让接口在访问 nil 时崩溃。
+			if (comps.collector != nil) != tc.resmon || (comps.history != nil) != tc.resmon {
+				t.Errorf("资源管理器历史组件是否创建 = collector %v / history %v，期望均为 %v",
+					comps.collector != nil, comps.history != nil, tc.resmon)
 			}
 
 			_, statErr := os.Stat(filepath.Join(cfg.DataRoot, "files"))
@@ -94,7 +94,6 @@ func TestStartComponentsSelection(t *testing.T) {
 				{"devices", "/api/v1/device/info"},
 				{"files", "/api/v1/file-roots"},
 				{"apps", "/api/v1/apps"},
-				{"metrics", "/api/v1/metrics/current"},
 				{"resource-manager", "/api/v1/resmon/summary"},
 			} {
 				rec := httptest.NewRecorder()

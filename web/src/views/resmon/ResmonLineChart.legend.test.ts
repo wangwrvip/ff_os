@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import type uPlot from 'uplot'
 import ResmonLineChart, { type ResmonChartFrame, type ResmonChartSeries } from './ResmonLineChart.vue'
-import { formatBytes } from '../../stores/metrics'
+import { formatBytes } from '../../utils/format'
 
 /**
  * 用真实 uPlot 验证图例与 y 轴刻度的实际渲染。

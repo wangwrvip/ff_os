@@ -28,31 +28,31 @@ func TestSettingsHandlers(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Settings["metrics.sample_interval_seconds"] != "2" || got.Settings["metrics.retention_days"] != "7" {
+	if got.Settings["resmon.sample_interval_seconds"] != "2" || got.Settings["resmon.retention_days"] != "7" {
 		t.Fatalf("default settings = %v", got.Settings)
 	}
 
 	rec = env.request(http.MethodPatch, "/api/v1/settings", map[string]any{
-		"settings": map[string]string{"metrics.retention_days": "14"},
+		"settings": map[string]string{"resmon.retention_days": "14"},
 	}, adminCookie, adminCSRF)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PATCH settings status = %d body=%s", rec.Code, rec.Body.String())
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &got)
-	if got.Settings["metrics.retention_days"] != "14" {
-		t.Fatalf("patched retention = %q, want 14", got.Settings["metrics.retention_days"])
+	if got.Settings["resmon.retention_days"] != "14" {
+		t.Fatalf("patched retention = %q, want 14", got.Settings["resmon.retention_days"])
 	}
 	rec = env.request(http.MethodGet, "/api/v1/settings", nil, adminCookie, "")
 	_ = json.Unmarshal(rec.Body.Bytes(), &got)
-	if got.Settings["metrics.retention_days"] != "14" {
-		t.Fatalf("readback retention = %q, want 14", got.Settings["metrics.retention_days"])
+	if got.Settings["resmon.retention_days"] != "14" {
+		t.Fatalf("readback retention = %q, want 14", got.Settings["resmon.retention_days"])
 	}
 
 	for name, body := range map[string]map[string]string{
 		"unknown key":  {"unknown.key": "1"},
-		"zero":         {"metrics.retention_days": "0"},
-		"not integer":  {"metrics.retention_days": "abc"},
-		"out of range": {"metrics.sample_interval_seconds": "9"},
+		"zero":         {"resmon.retention_days": "0"},
+		"not integer":  {"resmon.retention_days": "abc"},
+		"out of range": {"resmon.sample_interval_seconds": "9"},
 	} {
 		rec = env.request(http.MethodPatch, "/api/v1/settings", map[string]any{"settings": body}, adminCookie, adminCSRF)
 		if rec.Code != http.StatusBadRequest {
@@ -71,7 +71,7 @@ func TestSettingsHandlers(t *testing.T) {
 		t.Errorf("non-admin GET settings status = %d, want 403", rec.Code)
 	}
 	rec = env.request(http.MethodPatch, "/api/v1/settings", map[string]any{
-		"settings": map[string]string{"metrics.retention_days": "10"},
+		"settings": map[string]string{"resmon.retention_days": "10"},
 	}, aliceCookie, aliceCSRF)
 	if rec.Code != http.StatusForbidden {
 		t.Errorf("non-admin PATCH settings status = %d, want 403", rec.Code)
@@ -82,12 +82,12 @@ func TestSettingsHandlers(t *testing.T) {
 func TestSettingsApplyMetricsRuntime(t *testing.T) {
 	collector := metrics.NewCollector(metrics.Options{})
 	history := metrics.NewHistory(nil, 7*24*time.Hour, nil)
-	env := newEnvWithOpts(t, nil, httpapi.WithMetrics(collector, history, nil))
+	env := newEnvWithOpts(t, nil, httpapi.WithResmonMetrics(collector, history))
 	adminCookie, adminCSRF := env.setupAdmin()
 	rec := env.request(http.MethodPatch, "/api/v1/settings", map[string]any{
 		"settings": map[string]string{
-			"metrics.sample_interval_seconds": "3",
-			"metrics.retention_days":          "14",
+			"resmon.sample_interval_seconds": "3",
+			"resmon.retention_days":          "14",
 		},
 	}, adminCookie, adminCSRF)
 	if rec.Code != http.StatusOK {

@@ -76,8 +76,8 @@ describe('SettingsView（裁剪构建）', () => {
       { id: 1, name: '文件空间', path: '/userdata/ff_os/files', access: 'rw' },
     ])
     mockedSettings.getSettings.mockResolvedValue({
-      'metrics.sample_interval_seconds': '2',
-      'metrics.retention_days': '7',
+      'resmon.sample_interval_seconds': '2',
+      'resmon.retention_days': '7',
     })
   })
 
@@ -96,8 +96,8 @@ describe('SettingsView（裁剪构建）', () => {
     expect(mockedUsers.listUsers).toHaveBeenCalledTimes(1)
   })
 
-  it('启用 settings 与 metrics：显示监控设置，不显示文件页签', async () => {
-    trimmed.enabled.push('settings', 'metrics')
+  it('启用 settings 与 resource-manager：显示监控设置，不显示文件页签', async () => {
+    trimmed.enabled.push('settings', 'resource-manager')
     const wrapper = mountAdmin()
     await flushPromises()
 
