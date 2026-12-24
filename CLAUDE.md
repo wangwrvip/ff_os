@@ -13,6 +13,7 @@
 - 前端安装依赖：`make web-install`；前端构建：`make web-build`；前端测试：`make web-test`
 - 后端测试：`make test`（`go test ./...`）；静态检查：`make vet`、`gofmt -l internal cmd`
 - 本机构建：`make build`（产物 `build/ffos`）；交叉编译：`make build-linux-amd64`、`make build-linux-arm64`
+- 选择内置应用：`make menuconfig`（保存到不入库的 `.config`，`make build` 不带参数时按它裁剪）；查看：`make config-show`；验证：`make test-kconfig`
 - 示例服务编译：`make examples`；集成冒烟：`make test-integration`；资源测量：`make measure`
 - 临时产物与本地运行数据统一放项目根 `build/`（已加入 `.gitignore`）。
 

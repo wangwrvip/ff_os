@@ -1,6 +1,6 @@
 # ffos 测试设计
 
-更新日期：2026-12-22
+更新日期：2026-12-23
 
 ## 分层与目录
 
@@ -25,6 +25,8 @@
 | ssh-app | [用例/ssh-app.md](用例/ssh-app.md) | 已通过（TC-SSH-010 待环境） |
 | app-sdk | [用例/app-sdk.md](用例/app-sdk.md) | 已通过 |
 | app-auth | [用例/app-auth.md](用例/app-auth.md) | 已通过（root+systemd 实装待环境） |
+| app-build | [用例/app-build.md](用例/app-build.md) | 已通过 |
+| [用例/resource-manager.md](用例/resource-manager.md) | 已通过 |
 
 新增模块时按下面的写法补一行：
 

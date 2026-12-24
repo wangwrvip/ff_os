@@ -4,6 +4,7 @@
  * - 管理员：用户管理（创建/禁用/改角色/重置密码/删除）、文件空间（只读展示配置 data_root
  *   下的固定根）、用户授权（选择用户 + 勾选固定根与 rw/ro 保存）；
  * - 普通用户：仅显示修改密码表单（校验当前密码）。
+ * 「文件空间」「用户授权」页签只在文件管理编入本次构建时显示，「监控设置」页签只在状态监控编入时显示。
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
@@ -18,6 +19,7 @@ import {
   type User,
 } from '../api/users'
 import { getSettings, updateSettings } from '../api/settings'
+import { isInternalAppEnabled } from '../apps/registry'
 import {
   getFileRoots,
   setUserFileRoots,
@@ -36,6 +38,10 @@ const notifications = useNotificationsStore()
 const isAdmin = computed(() => auth.user?.role === 'admin')
 /** 当前管理员页签。 */
 const activeTab = ref<AdminTab>('users')
+/** 文件管理是否编入本次构建：「文件空间」「用户授权」页签依赖文件根接口，未编入时隐藏。 */
+const filesEnabled = isInternalAppEnabled('files')
+/** 状态监控是否编入本次构建：「监控设置」页签调整的是监控采样参数，未编入时隐藏。 */
+const metricsEnabled = isInternalAppEnabled('metrics')
 /** 页内状态提示。 */
 const statusMessage = ref('')
 
@@ -345,7 +351,12 @@ async function submitChangePassword(): Promise<void> {
 
 onMounted(async () => {
   if (!isAdmin.value) return
-  await Promise.allSettled([loadUsers(), loadRoots(), loadMetricsSettings()])
+  // 只加载已编入本次构建的应用所依赖的数据：被裁应用的后端接口不存在（404），请求只会报错。
+  await Promise.allSettled([
+    loadUsers(),
+    filesEnabled ? loadRoots() : Promise.resolve(),
+    metricsEnabled ? loadMetricsSettings() : Promise.resolve(),
+  ])
 })
 </script>
 
@@ -368,6 +379,7 @@ onMounted(async () => {
           用户管理
         </button>
         <button
+          v-if="filesEnabled"
           type="button"
           class="settings-tab"
           :class="{ active: activeTab === 'roots' }"
@@ -377,6 +389,7 @@ onMounted(async () => {
           文件空间
         </button>
         <button
+          v-if="filesEnabled"
           type="button"
           class="settings-tab"
           :class="{ active: activeTab === 'grants' }"
@@ -386,6 +399,7 @@ onMounted(async () => {
           用户授权
         </button>
         <button
+          v-if="metricsEnabled"
           type="button"
           class="settings-tab"
           :class="{ active: activeTab === 'metrics' }"
@@ -461,7 +475,7 @@ onMounted(async () => {
       </section>
 
       <!-- 文件空间（固定根只读展示） -->
-      <section v-show="activeTab === 'roots'" class="settings-panel" data-testid="panel-roots">
+      <section v-if="filesEnabled" v-show="activeTab === 'roots'" class="settings-panel" data-testid="panel-roots">
         <div v-if="rootsError" class="panel-error">加载文件空间失败：{{ rootsError }}</div>
         <p class="empty-hint">
           文件管理仅能访问配置文件 data_root 下的 files 固定目录，不能新增或修改任意宿主机路径。
@@ -488,7 +502,7 @@ onMounted(async () => {
       </section>
 
       <!-- 用户授权 -->
-      <section v-show="activeTab === 'grants'" class="settings-panel" data-testid="panel-grants">
+      <section v-if="filesEnabled" v-show="activeTab === 'grants'" class="settings-panel" data-testid="panel-grants">
         <div class="inline-form">
           <label>
             选择用户
@@ -518,7 +532,7 @@ onMounted(async () => {
       </section>
 
       <!-- 监控设置 -->
-      <section v-show="activeTab === 'metrics'" class="settings-panel" data-testid="panel-metrics">
+      <section v-if="metricsEnabled" v-show="activeTab === 'metrics'" class="settings-panel" data-testid="panel-metrics">
         <form class="inline-form" data-testid="metrics-settings-form" @submit.prevent="saveMetricsSettings">
           <h3>状态监控设置</h3>
           <div class="form-row">

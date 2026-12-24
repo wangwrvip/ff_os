@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -26,8 +27,10 @@ import (
 	"ffos/internal/config"
 	"ffos/internal/files"
 	"ffos/internal/httpapi"
+	"ffos/internal/internalapps"
 	"ffos/internal/metrics"
 	"ffos/internal/store"
+	"ffos/web"
 )
 
 // version 由构建时的 -ldflags "-X main.version=..." 覆盖。
@@ -74,7 +77,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 // runServe 启动 HTTP 服务（含 SQLite、迁移、初始化 token、优雅退出与每日审计清理）。
+// 启动前先校验编译期的内部应用选择，并自检它与嵌入前端的选择一致；任一不合法都以退出码 1 拒绝启动，
+// 且发生在创建任何目录或数据库之前。
 func runServe(cfg config.Config, stderr io.Writer) int {
+	selection, err := internalapps.BuildSelection()
+	if err != nil {
+		fmt.Fprintln(stderr, "serve:", err)
+		return 1
+	}
+	if err := checkSelectionConsistency(web.Assets, selection); err != nil {
+		fmt.Fprintln(stderr, "serve:", err)
+		return 1
+	}
 	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
 		fmt.Fprintf(stderr, "serve: mkdir data dir: %v\n", err)
 		return 1
@@ -104,42 +118,13 @@ func runServe(cfg config.Config, stderr io.Writer) int {
 	}
 	go runAuditPrune(ctx, db)
 
-	// 状态监控：读取已保存的设置项作为采样间隔/保留期初始值；每日清理过期历史。
-	sampleInterval, retention := loadMetricsSettings(ctx, db)
-	hub := metrics.NewHub()
-	history := metrics.NewHistory(db, retention, time.Now)
-	collector := metrics.NewCollector(metrics.Options{Interval: sampleInterval})
-	go collector.Start(ctx, func(snap metrics.Snapshot) {
-		hub.Publish(snap)
-		if err := history.Record(ctx, snap); err != nil {
-			log.Printf("metrics record: %v", err)
-		}
-	})
-	go runHistoryCleanup(ctx, history)
-
-	// 应用管理器默认使用配置派生的路径（<data_root>/apps、<run_dir>、/etc/systemd/system）；
-	// 允许通过环境变量覆盖以便集成测试/本地开发在非 root 环境隔离运行（不影响生产默认值）。
-	managerOpts := apps.ManagerOptions{DB: db, DataDir: cfg.DataDir, AppsDir: cfg.AppsDir, RunDir: cfg.RunDir, AppPublicKey: cfg.AppPublicKey}
-	if v := os.Getenv("FFOS_APPS_DIR"); v != "" {
-		managerOpts.AppsDir = v
-	}
-	if v := os.Getenv("FFOS_RUN_DIR"); v != "" {
-		managerOpts.RunDir = v
-	}
-	if v := os.Getenv("FFOS_UNIT_DIR"); v != "" {
-		managerOpts.UnitDir = v
-	}
-	// 文件管理固定根为 <data_root>/files：启动时初始化目录与唯一根记录，
-	// 清理历史任意路径根配置，避免带病启动。
-	fileSvc := files.NewService(db, cfg.DataRoot)
-	if _, err := fileSvc.EnsureRoot(ctx); err != nil {
-		fmt.Fprintf(stderr, "serve: ensure files root: %v\n", err)
+	// 按编译期的内部应用选择创建并启动后台组件；未启用的应用不启动协程、不创建目录。
+	comps, err := startComponents(ctx, cfg, db, selection)
+	if err != nil {
+		fmt.Fprintf(stderr, "serve: %v\n", err)
 		return 1
 	}
-	server := httpapi.NewServer(db, cfg,
-		httpapi.WithFiles(fileSvc),
-		httpapi.WithMetrics(collector, history, hub),
-		httpapi.WithApps(apps.NewManager(managerOpts)))
+	server := httpapi.NewServer(db, cfg, comps.serverOptions()...)
 	httpServer := &http.Server{
 		Addr:              cfg.ListenAddr,
 		Handler:           server.Handler(),
@@ -161,8 +146,8 @@ func runServe(cfg config.Config, stderr io.Writer) int {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_ = httpServer.Shutdown(shutdownCtx)
-		// 退出前把最后一个未满分钟的历史聚合落库。
-		if err := history.Flush(shutdownCtx); err != nil {
+		// 退出前把最后一个未满分钟的历史聚合落库（状态监控未启用时不做任何事）。
+		if err := comps.flushHistory(shutdownCtx); err != nil {
 			log.Printf("metrics flush: %v", err)
 		}
 		if err := <-errCh; err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -177,6 +162,147 @@ func runServe(cfg config.Config, stderr io.Writer) int {
 		}
 		return 0
 	}
+}
+
+// serveComponents 是 ffos serve 按内部应用选择装配出的运行组件。
+// 未启用的应用对应字段为 nil；由 startComponents 创建后在协程之间只读共享，生命周期与进程相同。
+type serveComponents struct {
+	// selection 是本次启动使用的内部应用选择，同时决定 HTTP 服务注册哪些应用的路由。
+	selection internalapps.Set
+	// fileSvc 是文件管理服务；files 未启用时为 nil。
+	fileSvc *files.Service
+	// manager 是应用中心的管理器；apps 未启用时为 nil。
+	manager *apps.Manager
+	// hub、history、collector 是状态监控的推送、历史与采集组件；metrics 未启用时三者均为 nil。
+	hub       *metrics.Hub
+	history   *metrics.History
+	collector *metrics.Collector
+}
+
+// serverOptions 把装配结果转换为 httpapi.NewServer 的选项。
+// 参数：无。
+// 返回：选项切片。首项永远是应用选择（否则 HTTP 服务会按默认的全量注册路由，裁剪对真实启动无效），
+//
+//	其后只包含已启用应用的共享实例。
+//
+// 错误：无。
+// 注意：无。
+func (c *serveComponents) serverOptions() []httpapi.ServerOption {
+	opts := []httpapi.ServerOption{httpapi.WithInternalApps(c.selection)}
+	if c.fileSvc != nil {
+		opts = append(opts, httpapi.WithFiles(c.fileSvc))
+	}
+	if c.collector != nil {
+		opts = append(opts, httpapi.WithMetrics(c.collector, c.history, c.hub))
+	}
+	if c.manager != nil {
+		opts = append(opts, httpapi.WithApps(c.manager))
+	}
+	return opts
+}
+
+// flushHistory 把监控历史中最后一个未满分钟的聚合落库。
+// 参数：ctx — 超时控制，不能为 nil。
+// 返回：落库失败时的错误。
+// 错误：metrics 未启用（history 为 nil）时不做任何事，直接返回 nil。
+// 注意：只在进程退出路径调用一次。
+func (c *serveComponents) flushHistory(ctx context.Context) error {
+	if c.history == nil {
+		return nil
+	}
+	return c.history.Flush(ctx)
+}
+
+// startComponents 按编译期的内部应用选择创建并启动后台组件。
+// 参数：ctx — 后台协程的生命周期，取消时协程退出；cfg — 启动配置；db — 已完成迁移的数据库；
+// selection — 启用的内部应用集合，不能为 nil。
+// 返回：装配好的组件；出错时为 nil。
+// 错误：files 启用但固定文件空间无法初始化时返回 ensure files root 错误，调用方必须拒绝启动。
+// 注意：metrics 启用时会启动采集与历史清理两个协程，因此必须在 ctx 可取消之后调用。
+func startComponents(ctx context.Context, cfg config.Config, db *sql.DB, selection internalapps.Set) (*serveComponents, error) {
+	comps := &serveComponents{selection: selection}
+	if selection.Enabled("metrics") {
+		// 状态监控：读取已保存的设置项作为采样间隔/保留期初始值；每日清理过期历史。
+		sampleInterval, retention := loadMetricsSettings(ctx, db)
+		comps.hub = metrics.NewHub()
+		comps.history = metrics.NewHistory(db, retention, time.Now)
+		comps.collector = metrics.NewCollector(metrics.Options{Interval: sampleInterval})
+		go comps.collector.Start(ctx, func(snap metrics.Snapshot) {
+			comps.hub.Publish(snap)
+			if err := comps.history.Record(ctx, snap); err != nil {
+				log.Printf("metrics record: %v", err)
+			}
+		})
+		go runHistoryCleanup(ctx, comps.history)
+	}
+	if selection.Enabled("apps") {
+		// 应用管理器默认使用配置派生的路径（<data_root>/apps、<run_dir>、/etc/systemd/system）；
+		// 允许通过环境变量覆盖以便集成测试/本地开发在非 root 环境隔离运行（不影响生产默认值）。
+		managerOpts := apps.ManagerOptions{DB: db, DataDir: cfg.DataDir, AppsDir: cfg.AppsDir, RunDir: cfg.RunDir, AppPublicKey: cfg.AppPublicKey}
+		if v := os.Getenv("FFOS_APPS_DIR"); v != "" {
+			managerOpts.AppsDir = v
+		}
+		if v := os.Getenv("FFOS_RUN_DIR"); v != "" {
+			managerOpts.RunDir = v
+		}
+		if v := os.Getenv("FFOS_UNIT_DIR"); v != "" {
+			managerOpts.UnitDir = v
+		}
+		comps.manager = apps.NewManager(managerOpts)
+	}
+	if selection.Enabled("files") {
+		// 文件管理固定根为 <data_root>/files：启动时初始化目录与唯一根记录，
+		// 清理历史任意路径根配置，避免带病启动。
+		comps.fileSvc = files.NewService(db, cfg.DataRoot)
+		if _, err := comps.fileSvc.EnsureRoot(ctx); err != nil {
+			return nil, fmt.Errorf("ensure files root: %w", err)
+		}
+	}
+	return comps, nil
+}
+
+// checkSelectionConsistency 自检嵌入前端的应用选择与编译期选择一致。
+// 用途：前端产物 web/dist 是入库文件，裁剪构建会改写它；绕过 Makefile 直接 go build 会得到
+//
+//	「前端裁剪、后端全量」或反过来的二进制，而且症状隐蔽。这里把不一致变成明确的启动失败。
+//
+// 参数：assets — 内嵌的前端资源（生产传 web.Assets）；selection — 编译期的内部应用选择。
+// 返回：一致时为 nil。
+// 错误：标记文件读取失败；标记文件损坏；标记中的应用与编译期选择不一致（错误信息提示重新执行 make build）。
+// 注意：产物中没有标记文件（本功能上线之前构建的前端）时不拦截，按编译期选择运行。
+func checkSelectionConsistency(assets fs.FS, selection internalapps.Set) error {
+	data, err := fs.ReadFile(assets, web.InternalAppsSelectionFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read embedded app selection: %w", err)
+	}
+	embedded, err := internalapps.ParseSelectionFile(data)
+	if err != nil {
+		return err
+	}
+	compiled := selection.IDs()
+	if !equalStringSlices(embedded, compiled) {
+		return fmt.Errorf("embedded frontend apps do not match compiled apps (%s vs %s); rebuild with \"make build\"",
+			strings.Join(embedded, ", "), strings.Join(compiled, ", "))
+	}
+	return nil
+}
+
+// equalStringSlices 判断两个字符串切片是否长度相同且逐项相等。
+// 参数：a、b — 待比较的切片，可以为 nil（nil 与空切片视为相等）。返回：相等时为 true。
+// 错误：无。注意：无。
+func equalStringSlices(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // loadMetricsSettings 从 settings 表读取采样间隔与历史保留期；缺失或非法时使用默认 2 秒 / 7 天。

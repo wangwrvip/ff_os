@@ -1,0 +1,86 @@
+===== $ make test (2026-12-23 21:36:00) =====
+CGO_ENABLED=0 go test ./...
+ok  	ffos/cmd/ffos	0.046s
+ok  	ffos/cmd/ffos-app	(cached)
+?   	ffos/examples/apps/service-demo/server	[no test files]
+ok  	ffos/internal/appdev	(cached)
+ok  	ffos/internal/apps	(cached)
+ok  	ffos/internal/audit	(cached)
+ok  	ffos/internal/auth	(cached)
+ok  	ffos/internal/config	(cached)
+ok  	ffos/internal/dockerdaemon	(cached)
+ok  	ffos/internal/files	(cached)
+ok  	ffos/internal/gateway	0.154s
+ok  	ffos/internal/httpapi	3.769s
+ok  	ffos/internal/internalapps	(cached)
+ok  	ffos/internal/metrics	(cached)
+?   	ffos/internal/platform	[no test files]
+ok  	ffos/internal/platform/ubuntu	(cached)
+ok  	ffos/internal/store	(cached)
+?   	ffos/web	[no test files]
+exit=0
+===== $ npm --prefix web test (2026-12-23 21:36:05) =====
+
+> ffos-web@0.1.0 test
+> vitest run
+
+
+ RUN  v1.6.1 /home/wangwenrong/work/wangwrtest/ffos/web
+
+ ✓ src/views/resmon/useResmonPolling.test.ts  (9 tests) 20ms
+ ✓ src/stores/apps.test.ts  (6 tests) 17ms
+ ✓ src/views/resmon/ResmonLineChart.test.ts  (17 tests) 124ms
+ ✓ src/views/MetricsView.test.ts  (4 tests) 152ms
+ ✓ src/views/resmon/ResmonNetwork.test.ts  (7 tests) 182ms
+ ✓ src/views/resmon/ResmonLineChart.legend.test.ts  (7 tests) 289ms
+ ✓ src/views/resmon/ResmonOverview.test.ts  (11 tests) 326ms
+ ✓ src/views/resmon/ResmonProcesses.test.ts  (11 tests) 328ms
+ ✓ src/views/SettingsView.trimmed.test.ts  (3 tests) 136ms
+ ✓ src/views/AppsView.test.ts  (7 tests) 300ms
+ ✓ src/views/FilesView.test.ts  (9 tests) 346ms
+ ✓ src/views/DeviceView.test.ts  (7 tests) 445ms
+ ✓ src/views/ResourceMonitorView.test.ts  (8 tests) 438ms
+ ✓ src/shell/DesktopShell.test.ts  (5 tests) 222ms
+ ✓ src/views/SettingsView.test.ts  (9 tests) 442ms
+ ✓ src/wm/protocol.test.ts  (5 tests) 20ms
+ ✓ build/internal-apps.test.ts  (26 tests) 28ms
+ ✓ src/views/resmon/ResmonMemory.test.ts  (5 tests) 138ms
+ ✓ src/wm/windowStore.test.ts  (7 tests) 22ms
+ ✓ src/stores/auth.test.ts  (3 tests) 21ms
+ ✓ src/api/client.test.ts  (2 tests) 8ms
+ ✓ src/api/ws.test.ts  (2 tests) 11ms
+ ✓ src/stores/metrics.test.ts  (3 tests) 9ms
+ ✓ src/views/LoginView.test.ts  (1 test) 82ms
+ ✓ src/apps/registry.test.ts  (3 tests) 10ms
+ ✓ src/shell/DesktopShell.trimmed.test.ts  (1 test) 70ms
+
+ Test Files  26 passed (26)
+      Tests  178 passed (178)
+   Start at  21:36:05
+   Duration  4.67s (transform 5.20s, setup 1.47s, collect 15.66s, tests 4.19s, environment 19.98s, prepare 4.74s)
+
+exit=0
+===== $ sh -c cd web && npx vue-tsc --noEmit (2026-12-23 21:36:10) =====
+exit=0
+===== $ make build (2026-12-23 21:36:14) =====
+FFOS_APPS="" npm --prefix web run build
+
+> ffos-web@0.1.0 build
+> vue-tsc --noEmit && vite build
+
+vite v5.4.21 building for production...
+transforming...
+✓ 117 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/ffos-internal-apps.json      0.08 kB │ gzip:  0.09 kB
+dist/index.html                   0.39 kB │ gzip:  0.27 kB
+dist/assets/index-CWSTJ24x.css   31.13 kB │ gzip:  5.28 kB
+dist/assets/index-CB1WhwEa.js   246.53 kB │ gzip: 92.68 kB
+✓ built in 1.70s
+mkdir -p build/
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=dev" -o build/ffos ./cmd/ffos
+exit=0
+===== $ python3 tools/doc_kit/doc_lint.py (2026-12-23 21:36:46) =====
+汇总：0 error，0 warning，0 条被基线抑制
+exit=0

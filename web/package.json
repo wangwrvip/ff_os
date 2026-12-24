@@ -15,6 +15,7 @@
     "vue-router": "^4.3.3"
   },
   "devDependencies": {
+    "@types/node": "^18.19.130",
     "@vitejs/plugin-vue": "^5.0.5",
     "@vue/test-utils": "^2.4.6",
     "jsdom": "^24.1.0",

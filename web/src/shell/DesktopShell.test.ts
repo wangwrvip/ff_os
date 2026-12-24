@@ -6,6 +6,7 @@ import DesktopShell from './DesktopShell.vue'
 import { useWindowStore } from '../wm/windowStore'
 import { useAuthStore } from '../stores/auth'
 import * as appsApi from '../api/apps'
+import manifest from '../../../internal/internalapps/apps.json'
 
 // 隔离应用列表接口，避免桌面壳测试访问真实网络。
 vi.mock('../api/apps', () => ({
@@ -43,10 +44,11 @@ describe('DesktopShell', () => {
     mockedListApps.mockResolvedValue([])
   })
 
-  it('渲染 5 个内置桌面图标', async () => {
+  // 图标数取自清单：新增内置应用时不需要改这里。
+  it(`渲染 ${manifest.length} 个内置桌面图标`, async () => {
     const { wrapper } = mountShell()
     await flushPromises()
-    expect(wrapper.findAll('[data-testid^="app-icon-"]')).toHaveLength(5)
+    expect(wrapper.findAll('[data-testid^="app-icon-"]')).toHaveLength(manifest.length)
     expect(wrapper.find('[data-testid="app-icon-files"]').exists()).toBe(true)
   })
 

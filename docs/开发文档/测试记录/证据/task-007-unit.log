@@ -1,0 +1,14 @@
+===== $ python3 -m unittest discover -s tools/kconfig -p test_*.py (2026-12-24 09:54:57) =====
+............................
+----------------------------------------------------------------------
+Ran 28 tests in 0.014s
+
+OK
+exit=0
+===== $ gofmt -l internal cmd (2026-12-24 09:54:57) =====
+exit=0
+===== $ go vet ./... (2026-12-24 09:54:57) =====
+exit=0
+===== $ go test ./internal/internalapps/ -count=1 (2026-12-24 09:54:57) =====
+ok  	ffos/internal/internalapps	0.002s
+exit=0

@@ -3,7 +3,7 @@
 | 属性 | 值 |
 | --- | --- |
 | 当前版本 | 未定 |
-| 更新日期 | 2026-12-22 |
+| 更新日期 | 2026-12-24 |
 
 ## 命名与证据目录
 
@@ -31,6 +31,9 @@
 | TASK-002 | 实现 SSH 终端应用（应用包） | 需求分析/REQ-002-ssh-terminal-app.md | 详细设计/ssh-app/README.md | 详细设计/测试设计/用例/ssh-app.md | — | ssh-app | 已完成（root+systemd/QEMU 验收待环境） | full | [任务列表/plans/TASK-002.md](plans/TASK-002.md) |
 | TASK-003 | 独立应用工程模板与 ffos-app 开发 CLI | 需求分析/REQ-003-app-sdk-template.md | 详细设计/app-sdk/README.md | 详细设计/测试设计/用例/app-sdk.md | — | app-sdk | 已完成 | full | [任务列表/plans/TASK-003.md](plans/TASK-003.md) |
 | TASK-004 | 应用安装授权 key（Ed25519 离线验签） | 需求分析/REQ-004-app-key.md | 详细设计/app-auth/README.md | 详细设计/测试设计/用例/app-auth.md | — | app-auth | 已完成（root+systemd 实装待环境） | full | [任务列表/plans/TASK-004.md](plans/TASK-004.md) |
+| TASK-005 | 资源管理器式内部应用（fnOS ResourceMonitor 风格） | 需求分析/REQ-005-resource-manager-app.md | 详细设计/resource-manager/README.md | 详细设计/测试设计/用例/resource-manager.md | — | resource-manager | 已完成（真机验收待环境） | full | [任务列表/plans/TASK-005.md](plans/TASK-005.md) |
+| TASK-007 | Kconfig 与 make menuconfig 构建配置 | 需求分析/REQ-007-kconfig-menuconfig.md | 详细设计/app-build/README.md | 详细设计/测试设计/用例/app-build.md | — | app-build | 已完成（真实终端中操作菜单待人工验收） | full | [任务列表/plans/TASK-007.md](plans/TASK-007.md) |
+| TASK-006 | 内部应用清单与可配置裁剪编译 | 需求分析/REQ-006-internal-app-build.md | 详细设计/app-build/README.md | 详细设计/测试设计/用例/app-build.md | — | app-build | 已完成 | full | [任务列表/plans/TASK-006.md](plans/TASK-006.md) |
 
 关联列写相对文档根的纯文本路径；没有的写 `—`。若用 Markdown 链接，链接按本文件所在目录解析，用 `../` 指回文档根。纯重构 / 杂务的需求列写 `—`。
 
@@ -42,6 +45,9 @@
 | TASK-002 | 实现 SSH 终端应用（应用包） | 已完成（root+systemd/QEMU 验收待环境） | [任务列表/plans/TASK-002.md](plans/TASK-002.md) |
 | TASK-003 | 独立应用工程模板与 ffos-app 开发 CLI | 已完成 | [任务列表/plans/TASK-003.md](plans/TASK-003.md) |
 | TASK-004 | 应用安装授权 key（Ed25519 离线验签） | 已完成（root+systemd 实装待环境） | [任务列表/plans/TASK-004.md](plans/TASK-004.md) |
+| TASK-005 | 资源管理器式内部应用（fnOS ResourceMonitor 风格） | 已完成（真机验收待环境） | [任务列表/plans/TASK-005.md](plans/TASK-005.md) |
+| TASK-007 | Kconfig 与 make menuconfig 构建配置 | 已完成（真实终端中操作菜单待人工验收） | [任务列表/plans/TASK-007.md](plans/TASK-007.md) |
+| TASK-006 | 内部应用清单与可配置裁剪编译 | 已完成 | [任务列表/plans/TASK-006.md](plans/TASK-006.md) |
 
 ### 按模块
 
@@ -51,6 +57,9 @@
 | ssh-app | TASK-002 | 实现 SSH 终端应用（应用包） | 已完成（root+systemd/QEMU 验收待环境） |
 | app-sdk | TASK-003 | 独立应用工程模板与 ffos-app 开发 CLI | 已完成 |
 | app-auth | TASK-004 | 应用安装授权 key（Ed25519 离线验签） | 已完成（root+systemd 实装待环境） |
+| resource-manager | TASK-005 | 资源管理器式内部应用（fnOS ResourceMonitor 风格） | 已完成（真机验收待环境） |
+| app-build | TASK-007 | Kconfig 与 make menuconfig 构建配置 | 已完成（真实终端中操作菜单待人工验收） |
+| app-build | TASK-006 | 内部应用清单与可配置裁剪编译 | 已完成 |
 
 ### 按阶段
 
@@ -60,3 +69,6 @@
 | 实现 | TASK-002 | 实现 SSH 终端应用（应用包） | 已完成（root+systemd/QEMU 验收待环境） |
 | 实现 | TASK-003 | 独立应用工程模板与 ffos-app 开发 CLI | 已完成 |
 | 实现 | TASK-004 | 应用安装授权 key（Ed25519 离线验签） | 已完成（root+systemd 实装待环境） |
+| 实现 | TASK-005 | 资源管理器式内部应用（fnOS ResourceMonitor 风格） | 已完成（真机验收待环境） |
+| 实现 | TASK-007 | Kconfig 与 make menuconfig 构建配置 | 已完成（真实终端中操作菜单待人工验收） |
+| 实现 | TASK-006 | 内部应用清单与可配置裁剪编译 | 已完成 |

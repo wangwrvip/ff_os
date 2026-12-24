@@ -6,7 +6,7 @@
 import { computed, onMounted, ref, type Component } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { useWindowStore } from '../wm/windowStore'
-import { getApps, type AppDef } from '../apps/registry'
+import { getApps, isInternalAppEnabled, type AppDef } from '../apps/registry'
 import { getIframeAppDef, useAppsStore } from '../stores/apps'
 import WindowFrame from '../wm/WindowFrame.vue'
 import AppSurface from '../wm/AppSurface.vue'
@@ -62,6 +62,8 @@ function manifestIdFor(appId: string): string {
 }
 
 onMounted(() => {
+  // 应用中心未编入本次构建时后端不提供 /api/v1/apps（404），跳过加载，避免无意义的请求。
+  if (!isInternalAppEnabled('apps')) return
   // 加载已安装应用；失败时桌面仍可展示内置应用。
   void appsStore.load().catch(() => {})
 })

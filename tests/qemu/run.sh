@@ -6,6 +6,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+
+# 忽略开发者本地的 .config（make menuconfig 保存的裁剪选择）：本脚本始终按默认全量构建。
+export KCONFIG_CONFIG="$ROOT/build/ignore-local-config"
 ARCH=""
 IMAGE=""
 DISTRO="24.04"

@@ -9,3 +9,12 @@ docs/开发文档/记忆/草稿本.md
 /web/node_modules/
 # 执行计划工作区（临时 ledger/日志，不入库）
 /.superpowers/
+
+# Python 字节码缓存（运行 tools/kconfig 下的脚本与测试时生成）
+__pycache__/
+
+# make menuconfig 保存的本地构建配置（不入库；菜单的另存为、最小配置与备份也在内）
+/.config
+/.config.old
+/*.config
+/defconfig

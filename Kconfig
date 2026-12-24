@@ -1,0 +1,61 @@
+mainmenu "ffos 构建配置"
+
+menu "内置应用"
+
+config APP_FILES
+	bool "文件管理"
+	default y
+	help
+	  浏览、上传、下载、搜索与管理 <data_root>/files 下的文件。
+
+	  不选入时：没有文件管理入口与文件接口；启动时不再创建
+	  <data_root>/files；系统设置里的「文件空间」「用户授权」页签随之隐藏。
+
+config APP_DEVICES
+	bool "设备管理"
+	default y
+	help
+	  查看系统信息、磁盘与挂载点、网络接口、传感器与外设；管理员可以
+	  挂载/卸载磁盘、修改网络配置。
+
+	  不选入时：没有设备管理入口；磁盘挂载、网络配置等接口不再提供。
+
+config APP_METRICS
+	bool "状态监控"
+	default y
+	help
+	  CPU、内存、负载、运行时间与温度概览，以及 CPU、内存、网络、磁盘的
+	  历史曲线。
+
+	  不选入时：没有状态监控入口；不启动采样与历史清理；系统设置里的
+	  「监控设置」页签随之隐藏。
+
+config APP_RESOURCE_MANAGER
+	bool "资源监视器"
+	default y
+	help
+	  实时查看 CPU、内存、网络、磁盘的使用情况与每块磁盘的繁忙程度，
+	  以及每个进程的 CPU、内存、磁盘读写速率；数据每 3 秒刷新。
+
+	  不选入时：没有资源监视器入口，两条资源监视接口不再提供；
+	  「状态监控」不受影响。
+
+config APP_APPS
+	bool "应用中心"
+	default y
+	help
+	  上传安装 .opkg 应用，启停、重启、卸载服务应用，查看应用日志。
+
+	  不选入时：没有应用中心与 /apps/ 网关，不能安装和管理应用。已安装的
+	  服务应用按 systemd 自身的状态继续运行或自启，ffos 不会停止或禁用它们。
+
+config APP_SETTINGS
+	bool "系统设置"
+	default y
+	help
+	  用户管理、文件空间授权、监控采样设置；普通用户在这里修改密码。
+
+	  不选入时：没有系统设置入口（界面上无法修改密码，但改密接口仍可用）；
+	  没有用户管理与审计查询接口。
+
+endmenu

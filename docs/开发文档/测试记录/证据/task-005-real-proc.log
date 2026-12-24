@@ -1,0 +1,22 @@
+===== 真实环境冒烟（TASK-005，2026-12-23 20:39:20；二进制 build/ffos；本机 6.8.0-90-generic x86_64） =====
+HTTP 状态：summary(管理员)=200  processes(管理员)=200  summary(普通用户)=200  processes(普通用户)=403  processes(未登录)=401
+summary：第一次 ratesValid=False，3 秒后 ratesValid=True；hostname=ubuntu；uptimeSec=1318360
+cpu： {'model': 'Intel(R) Core(TM) i7-10700 CPU @ 2.90GHz', 'sockets': 1, 'cores': 8, 'threads': 16}
+cpuTimes： {'usage': 1.06, 'user': 0.73, 'system': 0.31, 'iowait': 0.02, 'other': 0} | 分项之和 = 1.06
+mem：total 15.40G  used 4.71G  available 10.69G  cached 8.82G  swapUsed 0.60G | used+available = 15.40G
+disks：
+   mapper/vg0-lv_root   /            used   962.1G /  3650.2G  read      0.0K/s  write      0.0K/s  busy 0.0%  tracked=False
+   sdc1                 /boot/efi    used     0.0G /     0.5G  read      0.0K/s  write      0.0K/s  busy 0.0%  tracked=True
+   sdd1                 /mnt         used   257.6G /  3666.4G  read      0.0K/s  write      0.0K/s  busy 0.0%  tracked=True
+networks：共 11 张；物理 1 张 ['enp2s0']；虚拟 10 张
+   物理网卡合计：接收 1.1K/s，发送 2.8K/s
+   （对照）全部网卡相加：接收 5.6K/s，发送 7.3K/s
+temperatures： [('B0D4', 51), ('INT3400 Thermal', 20), ('SEN3', 27.05), ('SEN4', 44.05), ('SEN5', 43.05), ('acpitz', 27.8)]
+processes：第一次 valid=False，3 秒后 valid=True；共 429 个
+   CPU 之和 = 0.91%（同区间总使用率约 1.06%，两次采样时刻略有错开）
+   pid 1563734  cpu  0.50%  mem   456.9M  wangwenrong S  read      0.0K/s  write      0.0K/s  claude
+   pid    2201  cpu  0.08%  mem    10.3M  mysql      S  read      0.0K/s  write      0.0K/s  mysqld
+   pid 1789005  cpu  0.06%  mem    53.0M  wangwenrong S  read      0.0K/s  write      0.0K/s  ffos
+   pid 1432842  cpu  0.04%  mem    65.2M  root       S  read      0.0K/s  write      0.0K/s  dockerd
+   名字含括号、冒号或空格的进程（抽查解析）： [(9, 'kworker/0:0H-events_highpri'), (26, 'kworker/1:0H-events_highpri'), (32, 'kworker/2:0H-events_highpri'), (38, 'kworker/3:0H-events_highpri'), (44, 'kworker/4:0H-events_highpri'), (50, 'kworker/5:0H-events_highpri')]
+   进程字段： ['cpu', 'memory', 'name', 'pid', 'readBps', 'state', 'user', 'writeBps']

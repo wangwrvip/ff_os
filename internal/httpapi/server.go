@@ -18,6 +18,7 @@ import (
 	"ffos/internal/dockerdaemon"
 	"ffos/internal/files"
 	"ffos/internal/gateway"
+	"ffos/internal/internalapps"
 	"ffos/internal/metrics"
 	"ffos/internal/platform"
 	"ffos/internal/platform/ubuntu"
@@ -52,6 +53,10 @@ type Server struct {
 	collector    *metrics.Collector
 	history      *metrics.History
 	hub          *metrics.Hub
+	resmon       *metrics.DetailSampler
+	// internalApps 是编译期启用的内部应用集合：决定注册哪些应用的路由、构造哪些服务。
+	// 未启用应用对应的上面的服务字段保持 nil。
+	internalApps internalapps.Set
 	wsActive     atomic.Int32
 }
 
@@ -106,8 +111,29 @@ func WithDockerDaemon(store *dockerdaemon.Store) ServerOption {
 	}
 }
 
-// NewServer 创建 HTTP 服务实例（默认时钟为 time.Now，默认平台适配器为 Ubuntu 实现，
-// 默认创建独立的 collector/history/hub；生产入口 serve 会通过 WithMetrics 注入共享实例）。
+// WithResmon 注入资源监视器的按需采样器（nil 时忽略：应用启用时保留 initAppServices 构造的默认实例）。
+// 测试用它指向假的 /proc 根目录，避免读取测试机的真实数据。
+func WithResmon(sampler *metrics.DetailSampler) ServerOption {
+	return func(s *Server) {
+		if sampler != nil {
+			s.resmon = sampler
+		}
+	}
+}
+
+// WithInternalApps 设置编译期启用的内部应用集合（nil 时忽略，保持默认的全量）。
+// 只有启用的应用才会注册路由、创建默认服务；测试用它构造裁剪后的服务。
+func WithInternalApps(set internalapps.Set) ServerOption {
+	return func(s *Server) {
+		if set != nil {
+			s.internalApps = set
+		}
+	}
+}
+
+// NewServer 创建 HTTP 服务实例（默认时钟为 time.Now，默认启用全部内部应用）。
+// 各应用依赖的服务只在对应内部应用启用、且未被选项注入时才创建默认实例；
+// 生产入口 serve 会通过 WithFiles、WithMetrics、WithApps 注入与后台任务共享的实例。
 func NewServer(db *sql.DB, cfg config.Config, opts ...ServerOption) *Server {
 	// 文件管理固定根来自配置 data_root；测试/嵌入场景未设置 data_root 时回退到 data_dir，
 	// 以避免在未配置时访问当前工作目录。
@@ -119,25 +145,61 @@ func NewServer(db *sql.DB, cfg config.Config, opts ...ServerOption) *Server {
 		db:           db,
 		cfg:          cfg,
 		now:          time.Now,
-		platform:     ubuntu.New(ubuntu.Options{}),
-		files:        files.NewService(db, dataRoot),
-		appsMgr:      apps.NewManager(apps.ManagerOptions{DB: db, DataDir: cfg.DataDir, AppsDir: cfg.AppsDir, RunDir: cfg.RunDir, AppPublicKey: cfg.AppPublicKey}),
-		dockerDaemon: dockerdaemon.New("/etc/docker/daemon.json", dockerdaemon.ExecRunner{}),
-		collector:    metrics.NewCollector(metrics.Options{}),
-		history:      metrics.NewHistory(db, 7*24*time.Hour, time.Now),
-		hub:          metrics.NewHub(),
+		internalApps: internalapps.All(),
 	}
 	s.audit = audit.NewLogger(db, func() time.Time { return s.now() })
 	s.limiter = auth.NewRateLimiter(loginMaxFailures, loginLockoutWindow, func() time.Time { return s.now() })
 	// 额外按来源 IP 限速，防止攻击者不断更换用户名绕过 username|IP 限速并灌入失败审计日志。
 	s.ipLimiter = auth.NewRateLimiter(loginMaxFailures*4, loginLockoutWindow, func() time.Time { return s.now() })
+	// 选项先于默认服务应用：调用方通过 WithFiles、WithMetrics、WithApps 注入的实例优先，
+	// initAppServices 只为仍然为 nil 的依赖创建默认实例。
 	for _, opt := range opts {
 		opt(s)
 	}
-	s.gateway = gateway.New(s.appsMgr)
+	s.initAppServices(dataRoot)
 	s.mux = http.NewServeMux()
 	s.routes()
 	return s
+}
+
+// initAppServices 按启用的内部应用构造各应用的默认服务。
+// 参数：dataRoot — 文件管理固定根所在目录（配置 data_root，未设置时回退为 data_dir），可以为空。
+// 返回：无（结果写入 Server 的服务字段）。
+// 错误：无。
+// 注意：只在对应应用启用、且该依赖未被选项注入时才构造；未启用应用的字段保持 nil，
+// 其路由不会注册，因此不会被访问到。应用与服务的对应关系见 routes 及各 register*Routes 方法。
+func (s *Server) initAppServices(dataRoot string) {
+	if s.internalApps.Enabled("devices") && s.platform == nil {
+		s.platform = ubuntu.New(ubuntu.Options{})
+	}
+	if s.internalApps.Enabled("files") && s.files == nil {
+		s.files = files.NewService(s.db, dataRoot)
+	}
+	if s.internalApps.Enabled("apps") {
+		if s.appsMgr == nil {
+			s.appsMgr = apps.NewManager(apps.ManagerOptions{DB: s.db, DataDir: s.cfg.DataDir, AppsDir: s.cfg.AppsDir, RunDir: s.cfg.RunDir, AppPublicKey: s.cfg.AppPublicKey})
+		}
+		// 统一应用网关依赖应用管理器，与应用中心同属 apps 应用。
+		s.gateway = gateway.New(s.appsMgr)
+	}
+	if s.internalApps.Enabled("settings") && s.dockerDaemon == nil {
+		s.dockerDaemon = dockerdaemon.New("/etc/docker/daemon.json", dockerdaemon.ExecRunner{})
+	}
+	if s.internalApps.Enabled("metrics") {
+		if s.collector == nil {
+			s.collector = metrics.NewCollector(metrics.Options{})
+		}
+		if s.history == nil {
+			s.history = metrics.NewHistory(s.db, 7*24*time.Hour, time.Now)
+		}
+		if s.hub == nil {
+			s.hub = metrics.NewHub()
+		}
+	}
+	// 资源监视器只按请求采样，没有后台任务，所以只有一个采样器实例；它与状态监控互不依赖。
+	if s.internalApps.Enabled("resource-manager") && s.resmon == nil {
+		s.resmon = metrics.NewDetailSampler(metrics.Options{})
+	}
 }
 
 // SetNow 注入测试用时钟（nil 时忽略）。
@@ -152,24 +214,58 @@ func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(s.serveWithStatic)
 }
 
-// routes 注册全部路由（后续任务在此追加）。
+// routes 注册路由：核心路由始终注册，其余路由按启用的内部应用分组注册。
+// 每条路由的归属由 internal_apps_test.go 中的 routeOwners 表守护；新增路由必须同步归类，否则测试失败。
 func (s *Server) routes() {
+	s.registerCoreRoutes()
+	if s.internalApps.Enabled("settings") {
+		s.registerSettingsRoutes()
+	}
+	if s.internalApps.Enabled("devices") {
+		s.registerDeviceRoutes()
+	}
+	if s.internalApps.Enabled("files") {
+		s.registerFilesRoutes()
+	}
+	if s.internalApps.Enabled("apps") {
+		s.registerAppsRoutes()
+	}
+	if s.internalApps.Enabled("metrics") {
+		s.registerMetricsRoutes()
+	}
+	if s.internalApps.Enabled("resource-manager") {
+		s.registerResmonRoutes()
+	}
+}
+
+// registerCoreRoutes 注册核心路由：初始化、登录会话与本人改密。
+// 它们不属于任何内部应用，任何裁剪组合下都必须可用。
+func (s *Server) registerCoreRoutes() {
 	s.mux.HandleFunc("GET /api/v1/setup/status", s.handleSetupStatus)
 	s.mux.HandleFunc("POST /api/v1/setup", s.handleSetup)
 	s.mux.HandleFunc("POST /api/v1/auth/login", s.handleLogin)
 	s.mux.HandleFunc("GET /api/v1/auth/me", s.requireUser(s.handleMe))
 	s.mux.HandleFunc("POST /api/v1/auth/logout", s.requireUser(s.requireCSRF(s.handleLogout)))
+	// 本人改密是账户的核心能力：系统设置应用被裁掉时界面没有入口，但接口必须保留。
+	s.mux.HandleFunc("POST /api/v1/users/{id}/password", s.requireUser(s.requireCSRF(s.handleSetPassword)))
+}
+
+// registerSettingsRoutes 注册系统设置应用的路由：用户管理、审计查询、系统设置与 Docker 设置。
+func (s *Server) registerSettingsRoutes() {
 	s.mux.HandleFunc("GET /api/v1/users", s.requireAdmin(s.handleListUsers))
 	s.mux.HandleFunc("POST /api/v1/users", s.requireAdmin(s.requireCSRF(s.handleCreateUser)))
 	s.mux.HandleFunc("PATCH /api/v1/users/{id}", s.requireAdmin(s.requireCSRF(s.handleUpdateUser)))
 	s.mux.HandleFunc("DELETE /api/v1/users/{id}", s.requireAdmin(s.requireCSRF(s.handleDeleteUser)))
-	s.mux.HandleFunc("POST /api/v1/users/{id}/password", s.requireUser(s.requireCSRF(s.handleSetPassword)))
 	s.mux.HandleFunc("GET /api/v1/audit/logs", s.requireAdmin(s.handleAuditLogs))
 	s.mux.HandleFunc("GET /api/v1/settings", s.requireAdmin(s.handleGetSettings))
 	s.mux.HandleFunc("PATCH /api/v1/settings", s.requireAdmin(s.requireCSRF(s.handleUpdateSettings)))
 	// Docker 设置：仅管理员可读写，修改 daemon.json 需 CSRF 校验。
 	s.mux.HandleFunc("GET /api/v1/docker/settings", s.requireAdmin(s.handleGetDockerSettings))
 	s.mux.HandleFunc("PATCH /api/v1/docker/settings", s.requireAdmin(s.requireCSRF(s.handlePatchDockerSettings)))
+}
+
+// registerDeviceRoutes 注册设备管理应用的路由。
+func (s *Server) registerDeviceRoutes() {
 	// 设备管理：读取接口所有已登录用户可用；挂载/卸载/网络变更仅管理员且需 CSRF。
 	s.mux.HandleFunc("GET /api/v1/device/info", s.requireUser(s.handleDeviceInfo))
 	s.mux.HandleFunc("GET /api/v1/device/storage", s.requireUser(s.handleDeviceStorage))
@@ -179,6 +275,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/v1/device/storage/mount", s.requireAdmin(s.requireCSRF(s.handleDeviceMount)))
 	s.mux.HandleFunc("POST /api/v1/device/storage/unmount", s.requireAdmin(s.requireCSRF(s.handleDeviceUnmount)))
 	s.mux.HandleFunc("PATCH /api/v1/device/network/{iface}", s.requireAdmin(s.requireCSRF(s.handleDeviceNetworkUpdate)))
+}
+
+// registerFilesRoutes 注册文件管理应用的路由。
+func (s *Server) registerFilesRoutes() {
 	// 文件授权：文件根固定为 <data_root>/files，仅保留只读查询与用户 rw/ro 授权，
 	// 不提供新增/修改/删除任意路径根的接口。
 	s.mux.HandleFunc("GET /api/v1/files/roots", s.requireUser(s.handleListMyFileRoots))
@@ -196,7 +296,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/v1/files/upload", s.requireUser(s.requireCSRF(s.handleFileUpload)))
 	s.mux.HandleFunc("GET /api/v1/files/download", s.requireUser(s.handleFileDownload))
 	s.mux.HandleFunc("GET /api/v1/files/search", s.requireUser(s.handleFileSearch))
-	// 状态监控：当前快照、历史查询与 WebSocket 实时推送均要求登录。
+}
+
+// registerAppsRoutes 注册应用中心应用的路由，以及它依赖的统一应用网关。
+func (s *Server) registerAppsRoutes() {
 	// 应用管理：读取接口登录即可；安装/卸载/启停/更新仅管理员且需 CSRF。
 	s.mux.HandleFunc("GET /api/v1/apps", s.requireUser(s.handleListApps))
 	s.mux.HandleFunc("POST /api/v1/apps/install", s.requireAdmin(s.requireCSRF(s.handleInstallApp)))
@@ -209,9 +312,21 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/v1/apps/{id}/icon", s.requireUser(s.handleAppIcon))
 	// 统一应用网关：/apps/<id>/*（静态托管或反向代理），外层要求登录。
 	s.mux.Handle("/apps/", s.requireUser(s.handleAppGateway))
+}
+
+// registerMetricsRoutes 注册状态监控应用的路由。
+func (s *Server) registerMetricsRoutes() {
+	// 状态监控：当前快照、历史查询与 WebSocket 实时推送均要求登录。
 	s.mux.HandleFunc("GET /api/v1/metrics/current", s.requireUser(s.handleMetricsCurrent))
 	s.mux.HandleFunc("GET /api/v1/metrics/history", s.requireUser(s.handleMetricsHistory))
 	s.mux.HandleFunc("GET /api/v1/ws", s.requireUser(s.handleWS))
+}
+
+// registerResmonRoutes 注册资源监视器应用的路由（只读）。
+// 性能数据登录即可查看；进程列表仅管理员——进程名会暴露设备上运行着哪些服务，普通用户用不到。
+func (s *Server) registerResmonRoutes() {
+	s.mux.HandleFunc("GET /api/v1/resmon/summary", s.requireUser(s.handleResmonSummary))
+	s.mux.HandleFunc("GET /api/v1/resmon/processes", s.requireAdmin(s.handleResmonProcesses))
 }
 
 // SessionUser 是从会话解析出的当前用户上下文。

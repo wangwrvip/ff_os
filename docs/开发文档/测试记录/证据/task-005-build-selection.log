@@ -1,0 +1,19 @@
+===== $ bash tests/build_selection_test.sh (2026-12-23 21:36:22) =====
+[build-selection] 1) 构建参数展开
+[build-selection] 构建参数展开 OK
+[build-selection] 2) 非法选择 APPS=bogus
+[build-selection] 非法选择被拒绝 OK
+[build-selection] 3) 裁剪构建 APPS=files,settings
+[build-selection] 裁剪构建产物 OK
+[build-selection] 4) 裁剪产物 A 的路由
+[build-selection] 裁剪产物 A 的路由 OK
+[build-selection] 5) 裁剪构建 APPS=settings
+[build-selection] 裁剪产物 B 的路由与启动副作用 OK
+[build-selection] 6) 编译期非法选择 compileSelection=bogus
+[build-selection] 编译期非法选择被拒绝 OK
+[build-selection] 7) 前后端选择不一致
+[build-selection] 前后端不一致被拒绝 OK
+[build-selection] 8) 收尾检查
+[build-selection] 全部内部应用裁剪检查通过
+FFOS_BUILD_SELECTION_OK
+exit=0

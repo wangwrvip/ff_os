@@ -1,0 +1,17 @@
+===== 浏览器验收（TASK-005，2026-12-23 21:36:47；Chromium 无头模式 1440×900；二进制 build/ffos；以 admin 登录） =====
+桌面图标数: 6
+可见性（登录后）: visible/hidden=false
+概览：/api/v1/resmon/summary 成功请求 3 次（可见性 visible/hidden=false）
+概览文本: 资源监视器 性能 进程 概览 CPU 内存 网络 系统 ubuntu 运行时间 15天 7时 10分 CPU 0.6% 47.0 °C 内存（已用 / 总量） 5.0 GB / 15.4 GB 32.4% 网络（物理网卡） 发送 1.7 KB/s 接收 598.7 B/s 磁盘 读 0.0 B/s 写 0.0 B/s 磁盘 设备 挂载点 已用 / 容量 读速 写速 繁忙 mapper/vg0-lv_root / 962.2 GB / 3.6 TB — — — sdc1 /boot/efi 5.1 MB / 511.0 MB 0.0 B/s 0.0 B/s 0.0% sdd1 /mnt 257.6 GB / 3.6 TB 0.0 B/s 0.0 B/s 0.0%
+子标签 cpu：/api/v1/resmon/summary 成功请求 7 次（可见性 visible/hidden=false）
+子标签 memory：/api/v1/resmon/summary 成功请求 11 次（可见性 visible/hidden=false）
+子标签 network：/api/v1/resmon/summary 成功请求 15 次（可见性 visible/hidden=false）
+网络面板文本: 资源监视器 性能 进程 概览 CPU 内存 网络 全部合计 发送 1.5 KB/s 接收 999.9 B/s enp2s0 发送 1.5 KB/s 接收 999.9 B/s br-2351bd607359虚拟 发送 0.0 B/s 接收 0.0 B/s br-a9e55e211d3f虚拟 发送 0.0 B/s 接收 0.0 B/s docker0虚拟 发送 0.0 B/s 接收 0.0 B/s tailscale0虚拟 发送 0.0 B/s 接收 0.…
+进程：/api/v1/resmon/processes 成功请求 3 次（可见性 visible/hidden=false）
+进程表: 行数 443；列头: 名称=none, PID=none, 用户=none, 状态=none, CPU%=descending, 内存=none, 磁盘读=none, 磁盘写=none；首行: chrome | 1838051 | wangwenrong | 睡眠 | 0.3% | 202.7 MB | 0.0 B/s | 0.0 B/s
+点击「内存」列头后: 按内存降序=true；表头 aria-sort=descending；排序按钮数=8；其它按钮数=0；localStorage={"key":"memory","dir":"desc"}
+应用创建的定时器间隔（毫秒）: [3000,3000]
+非 200 的请求: []
+页面异常与控制台错误: 1 条
+   Log.entryAdded {"entry":{"source":"network","level":"error","text":"Failed to load resource: the server responded with a status of 401 (Unauthorized)","timestamp":1.798033032476124e+12,"url":"http://127.0.0.1:18099/api/v1/auth/me","networkRequestId":"1838051.8"}}
+cdpshot exit=0

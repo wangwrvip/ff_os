@@ -1,0 +1,15 @@
+[
+  { "spec": "", "ok": true, "ids": ["*"] },
+  { "spec": "all", "ok": true, "ids": ["*"] },
+  { "spec": "   ", "ok": true, "ids": ["*"] },
+  { "spec": "files,settings", "ok": true, "ids": ["files", "settings"] },
+  { "spec": " settings , files ", "ok": true, "ids": ["files", "settings"] },
+  { "spec": "files,,settings", "ok": false },
+  { "spec": "files,", "ok": false },
+  { "spec": ",files", "ok": false },
+  { "spec": "bogus", "ok": false },
+  { "spec": "Files", "ok": false },
+  { "spec": "all,files", "ok": false },
+  { "spec": "files,files", "ok": false },
+  { "spec": " files , files ", "ok": false }
+]

@@ -1,9 +1,5 @@
 import type { Component } from 'vue'
-import FilesView from '../views/FilesView.vue'
-import DeviceView from '../views/DeviceView.vue'
-import MetricsView from '../views/MetricsView.vue'
-import AppsView from '../views/AppsView.vue'
-import SettingsView from '../views/SettingsView.vue'
+import { BUILTIN_APPS as ENABLED_BUILTIN_APPS, ENABLED_INTERNAL_APP_IDS } from 'virtual:ffos-internal-apps'
 
 /**
  * 桌面应用定义：统一描述原生视图与后续安装的 iframe 应用。
@@ -33,24 +29,11 @@ export interface AppDef {
 }
 
 /**
- * 内置应用列表：第一版核心功能五个入口。
+ * 内置应用列表：由构建插件 web/build/internal-apps.ts 按 internal/internalapps/apps.json 生成，
+ * 只包含本次构建（环境变量 FFOS_APPS）启用的应用，未启用应用的视图不会进入产物。
  * 顺序同时决定桌面图标与开始菜单的顺序。
  */
-export const BUILTIN_APPS: AppDef[] = [
-  { id: 'files', title: '文件管理', icon: '📁', kind: 'native', component: FilesView, defaultWidth: 960, defaultHeight: 620 },
-  { id: 'devices', title: '设备管理', icon: '🖥', kind: 'native', component: DeviceView, defaultWidth: 920, defaultHeight: 640 },
-  { id: 'metrics', title: '状态监控', icon: '📈', kind: 'native', component: MetricsView, defaultWidth: 900, defaultHeight: 620 },
-  { id: 'apps', title: '应用中心', icon: '🧩', kind: 'native', component: AppsView, defaultWidth: 900, defaultHeight: 620 },
-  {
-    id: 'settings',
-    title: '系统设置',
-    icon: '⚙',
-    kind: 'native',
-    component: SettingsView,
-    defaultWidth: 920,
-    defaultHeight: 640,
-  },
-]
+export const BUILTIN_APPS: AppDef[] = ENABLED_BUILTIN_APPS
 
 /**
  * 获取当前角色可见的应用列表（内置应用 + 已安装应用）。
@@ -59,4 +42,16 @@ export const BUILTIN_APPS: AppDef[] = [
  */
 export function getApps(role: string, installed: AppDef[] = []): AppDef[] {
   return [...BUILTIN_APPS, ...installed].filter((app) => !app.adminOnly || role === 'admin')
+}
+
+/**
+ * 判断某个内部应用是否编入了本次构建。
+ * 用途：跨应用的页面用它隐藏依赖了未编入应用的入口（例如系统设置里的文件空间页签依赖文件管理，
+ *       桌面加载已安装应用依赖应用中心）。
+ * 参数：id — 内部应用 ID，如 'files'；清单外的 ID 一律视为未启用。
+ * 返回：该应用编入了本次构建时为 true。
+ * 注意：每次调用都读取构建期常量，不做缓存；单元测试通过 mock 虚拟模块改变它的取值。
+ */
+export function isInternalAppEnabled(id: string): boolean {
+  return ENABLED_INTERNAL_APP_IDS.includes(id)
 }

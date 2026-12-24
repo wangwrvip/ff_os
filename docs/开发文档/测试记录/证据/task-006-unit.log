@@ -1,0 +1,9 @@
+===== $ gofmt -l internal cmd (2026-12-23 18:51:27) =====
+exit=0
+===== $ go vet ./... (2026-12-23 18:51:27) =====
+exit=0
+===== $ go test ./internal/internalapps/ ./internal/httpapi/ ./cmd/ffos/ -count=1 (2026-12-23 18:51:27) =====
+ok  	ffos/internal/internalapps	0.002s
+ok  	ffos/internal/httpapi	3.646s
+ok  	ffos/cmd/ffos	0.054s
+exit=0

@@ -3,7 +3,7 @@
 | 属性 | 值 |
 | --- | --- |
 | 当前版本 | 未定 |
-| 更新日期 | 2026-12-22 |
+| 更新日期 | 2026-12-24 |
 
 ## 命名规则
 
@@ -19,6 +19,9 @@
 | REQ-002 | ffos SSH 终端应用 | 已完成（root+systemd/QEMU 验收待环境） | ssh-app | 见 `REQ-002-ssh-terminal-app.md` 的 AC-1～AC-8 | [REQ-002-ssh-terminal-app.md](REQ-002-ssh-terminal-app.md) |
 | REQ-003 | 独立应用工程模板与 ffos-app 开发 CLI | 已完成 | app-sdk | 见 `REQ-003-app-sdk-template.md` 的 AC-1～AC-8 | [REQ-003-app-sdk-template.md](REQ-003-app-sdk-template.md) |
 | REQ-004 | ffos 应用安装授权 key | 已完成（root+systemd 实装待环境） | app-auth | 见 `REQ-004-app-key.md` 的 AC-1～AC-7 | [REQ-004-app-key.md](REQ-004-app-key.md) |
+| REQ-005 | 资源监视器内置应用 | 已完成（真机验收待环境） | resource-manager | 见 `REQ-005-resource-manager-app.md` 的 AC-1～AC-9 | [REQ-005-resource-manager-app.md](REQ-005-resource-manager-app.md) |
+| REQ-006 | 内部应用清单与可配置裁剪编译 | 已完成 | app-build | 见 `REQ-006-internal-app-build.md` 的 AC-1～AC-8 | [REQ-006-internal-app-build.md](REQ-006-internal-app-build.md) |
+| REQ-007 | Kconfig 与 make menuconfig 构建配置 | 已完成（真实终端中操作菜单待人工验收） | app-build | 见 `REQ-007-kconfig-menuconfig.md` 的 AC-1～AC-9 | [REQ-007-kconfig-menuconfig.md](REQ-007-kconfig-menuconfig.md) |
 
 新增需求时复制 `_模板_需求卡.md`，填写后在总表补一行。
 
@@ -36,3 +39,9 @@
 | 2026-12-22 | REQ-004 | 实现与验证完成（Ed25519 离线验签、配置/403、CLI keygen/sign、模板/SSH/集成与全量回归）；状态更新为已完成（root+systemd 实装待环境） | TASK-004 实施与测试记录 |
 | 2026-12-22 | REQ-004 | 补充 AC-8：`ffos-app sign --id/--name` 一条命令直签（无需应用目录），自动追加/更新授权列表 `app-key-list.json`，默认输出 `app-key.json`，保留 `--manifest` 兼容 | 用户要求简化 app-key.json 生成流程 |
 | 2026-12-22 | REQ-004 | AC-8 补充 `--out` 目录语义：`--out <dir>` 输出 `<dir>/<appId>/app-key.json` 且自动递归创建目录；`.json` 后缀按文件路径兼容 | 用户要求 `--out /root/ffos-platform` 输出到 `/root/ffos-platform/$id/app-key.json` |
+| 2026-12-23 | REQ-006 | 新建需求卡：内部应用清单与可配置裁剪编译（full 档位） | 用户希望资源紧缺的设备只安装部分内部应用，确认方案 A 并登记 TASK-006 |
+| 2026-12-23 | REQ-006 | 实现与验证完成；AC-1～AC-8 均已通过，状态更新为已完成 | TASK-006 实施与测试记录 |
+| 2026-12-24 | REQ-007 | 新建需求卡：Kconfig 与 make menuconfig 构建配置（full 档位） | 用户希望用类似 Linux 的 make menuconfig 方式选择内置应用，新功能通过 Kconfig 登记；方案与设计经选择菜单确认 |
+| 2026-12-24 | REQ-007 | 实现与验证完成；AC-1～AC-9 均已通过，状态更新为已完成（真实终端中操作菜单待人工验收） | TASK-007 实施与测试记录 |
+| 2026-12-23 | REQ-005 | 新建需求卡：资源监视器内置应用（full 档位） | 用户要求做一个类似飞牛资源管理器的内置应用；在 TASK-006 完成后开始 |
+| 2026-12-23 | REQ-005 | 实现与验证完成；AC-1～AC-9 均已通过，状态更新为已完成（真机验收待环境） | TASK-005 实施与测试记录 |

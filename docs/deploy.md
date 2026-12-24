@@ -42,6 +42,52 @@ sudo install -m 0755 build/ffos /usr/bin/ffos
 /usr/bin/ffos version
 ```
 
+## 2.1 按内部应用裁剪构建（可选）
+
+资源紧张的设备不需要全部内置应用时，可以在构建时只带上需要的几个。有三种做法，优先级从高到低：命令行 `APPS=…`（临时覆盖）；仓库根的 `.config`（用 `make menuconfig` 保存，不入库）；都不设置时包含全部内置应用。
+
+| 应用 ID | 应用 | 被裁掉之后的影响 |
+| --- | --- | --- |
+| `files` | 文件管理 | 没有文件管理入口与文件接口；启动时不再创建 `<data_root>/files`；系统设置里的「文件空间」「用户授权」页签随之隐藏 |
+| `devices` | 设备管理 | 没有设备管理入口；磁盘挂载、网络配置等接口不再提供 |
+| `metrics` | 状态监控 | 没有状态监控入口；不启动采样与历史清理；系统设置里的「监控设置」页签随之隐藏 |
+| `resource-manager` | 资源监视器 | 没有资源监视器入口，两条资源监视接口不再提供；「状态监控」应用不受影响 |
+| `apps` | 应用中心 | 没有应用中心与 `/apps/` 网关，不能安装和管理应用。已安装的服务应用按 systemd 自身的状态继续运行或自启，ffos 不会停止或禁用它们；换回带 `apps` 的版本即可恢复管理 |
+| `settings` | 系统设置 | 没有系统设置入口（界面上无法修改密码，但改密接口仍可用）；没有用户管理与审计查询接口 |
+
+```bash
+# 用菜单选择：勾选后保存到仓库根的 .config；之后 make build 不带参数就按它裁剪
+make menuconfig
+make config-show     # 查看当前的选择与来源
+
+# 或者在命令行直接指定（覆盖 .config）；OUTPUT 指定产物路径，不覆盖 build/ffos
+make build APPS=files,settings OUTPUT=build/ffos-files-settings
+
+# 交叉编译同样支持 APPS，输出名固定为 build/ffos-linux-amd64 / build/ffos-linux-arm64；
+# 需要保留全量版本时请先把产物另存
+make build-linux-arm64 APPS=files,settings
+```
+
+规则与注意事项：
+
+- `APPS` 的写法：逗号分隔的应用 ID，`files, settings` 这样的空格会被忽略；`all` 与不写等效。出现空项、未知 ID 或重复 ID 时构建直接失败；未知或重复的 ID 会在错误信息里列出全部合法 ID。`APPS` 与 `OUTPUT` 只认命令行传入，不读取 shell 环境变量。合法 ID 以仓库根的 `Kconfig` 与 `internal/internalapps/apps.json` 为准，两处必须一致：存在 `.config` 时 `make build` 会检查并在一处漏改时失败；没有 `.config` 时用 `make test-kconfig` 或 `make config-show` 检查。
+- `.config`（菜单保存的选择）：每个内置应用一行。在菜单里把应用全部取消是不允许的，构建会报错并提示至少选一个。`.config` 损坏，或里面引用了已经不存在的应用时，构建同样报错，不会被静默忽略。升级后旧的 `.config` 缺少新增应用的条目时，新应用按默认值编入；`make olddefconfig` 可以把 `.config` 补全。删除 `.config` 即恢复默认全部。
+- `make menuconfig` 需要 python3 带 curses 模块和 ncurses 运行库（Ubuntu 上默认自带）；`make build` 读取 `.config` 只需要 python3。
+- 被裁掉的应用没有桌面入口，后端接口返回 404，也不启动它的后台任务。初始化、登录、本人改密与审计日志不受影响。
+- 带了 `metrics` 而没带 `settings` 时：采样间隔与历史保留期沿用数据库里已保存的值，没有保存过时用默认值（2 秒、7 天），运行期间没有调整入口。
+- 换成裁剪版本时，数据库里被裁应用的数据（例如已安装应用的记录、文件授权）都会保留，换回包含该应用的版本即可继续使用。
+- **`web/dist` 是入库文件**：裁剪构建会改写它。提交代码前执行 `make web-build APPS=all` 恢复为全量产物（有 `.config` 时单独执行 `make web-build` 仍会按它裁剪）；两个验证脚本成功结束时自动恢复，中途失败则保留现场。
+- 前端与后端携带的应用是在构建时一起确定的。绕过 `make build`、直接用 `go build` 编译，可能得到前后端不一致的二进制；这种二进制启动时会拒绝运行，并提示重新执行 `make build`。
+
+验证裁剪功能：
+
+```bash
+make test-kconfig           # 配置读取、来源优先级、菜单自动验证；通过时输出 FFOS_KCONFIG_OK
+make test-build-selection   # 裁剪构建本身；通过时输出 FFOS_BUILD_SELECTION_OK
+```
+
+这两个脚本以及集成冒烟、QEMU、资源测量都会忽略你本地的 `.config`，始终按默认全量构建。新增一个内置应用时：在仓库根的 `Kconfig` 里加一段（名称、标题、说明、默认值），在 `internal/internalapps/apps.json` 里加一条（图标、视图、窗口尺寸），再编写功能本身；测试和验证脚本里不需要逐处修改。
+
 ## 3. 配置
 
 ```bash

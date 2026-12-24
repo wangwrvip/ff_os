@@ -1,0 +1,14 @@
+===== $ bash tests/integration/run.sh (2026-12-23 18:51:46) =====
+[integration] SKIP: root + systemd 环境不可用：服务应用安装/启停、systemd 单元与 loop 挂载将被跳过
+[integration] 启动 ffos：/home/wangwenrong/work/wangwrtest/ffos/build/ffos serve --config /tmp/tmp.M3qM3QJ8X4/config.toml
+[integration] 初始化与管理员会话 OK
+[integration] 文件上传/列表/下载（含 Range）/越界拒绝/删除 OK
+[integration] 设备信息与监控快照 OK
+[integration] 静态示例应用安装/网关/卸载 OK
+[integration] SKIP: 跳过服务应用安装与生命周期（非 root 或 systemd 不可用）；已验证打包：/tmp/tmp.M3qM3QJ8X4/service-demo.opkg
+[integration] 授权列表（直签 + manifest 签发）记录 OK
+[integration] 启动未配置 app_public_key 的 ffos：/home/wangwenrong/work/wangwrtest/ffos/build/ffos serve --config /tmp/tmp.M3qM3QJ8X4/nokey-config.toml
+[integration] 未配置 app_public_key 时 403 APP_KEY_UNCONFIGURED OK
+[integration] 全部集成检查通过
+FFOS_SMOKE_OK
+exit=0
