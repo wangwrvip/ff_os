@@ -1,8 +1,8 @@
-# ffos 资源监视器内置应用 实施计划
+# ffos 资源管理器内置应用 实施计划
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 新增内置应用「资源监视器」：秒级的实时资源视图（主机、CPU、内存、网络、磁盘）与进程列表，采样按需进行，可被 `APPS` 裁剪。
+**Goal:** 新增内置应用「资源管理器」：秒级的实时资源视图（主机、CPU、内存、网络、磁盘）与进程列表，采样按需进行，可被 `APPS` 裁剪。
 
 **Architecture:** 后端在现有监控包内新增按需采样器（无后台协程），通过两条只读接口提供给前端；前端视图每 3 秒轮询，用 uPlot 画 60 点滑动窗口的实时曲线。应用登记到 `internal/internalapps/apps.json`，路由归属 `resource-manager`。
 
@@ -47,7 +47,7 @@ Task 1、Task 2 已由主会话完成。Task 3（后端）与 Task 4（前端）
 
 ### Task 2: 清单与裁剪集成（已完成）
 
-- [x] `internal/internalapps/apps.json` 在 `metrics` 之后增加 `resource-manager` 条目（标题「资源监视器」，图标 `📊`，视图 `web/src/views/ResourceMonitorView.vue`，窗口 1120×700）。
+- [x] `internal/internalapps/apps.json` 在 `metrics` 之后增加 `resource-manager` 条目（标题「资源管理器」，图标 `📊`，视图 `web/src/views/ResourceMonitorView.vue`，窗口 1120×700）。
 - [x] 占位视图 `web/src/views/ResourceMonitorView.vue`（根元素带 `resource-monitor-view` 类名）。
 - [x] 硬编码应用列表的测试与 `tests/build_selection_test.sh` 同步为 6 个应用。
 
@@ -138,7 +138,7 @@ Expected: 全部 `ok`；`gofmt`、`vet` 无输出
 
 ```bash
 git add internal/metrics internal/httpapi cmd/ffos
-git commit -m "feat(resmon): 新增资源监视器的按需采样器与只读接口"
+git commit -m "feat(resmon): 新增资源管理器的按需采样器与只读接口"
 ```
 
 ---
@@ -231,7 +231,7 @@ Expected: 全部 PASS（既有 103 个测试 + 新增）；类型检查无输出
 
 ```bash
 git add web/src/api/resmon.ts web/src/views/ResourceMonitorView.vue web/src/views/resmon
-git commit -m "feat(web): 新增资源监视器视图"
+git commit -m "feat(web): 新增资源管理器视图"
 ```
 
 ---
