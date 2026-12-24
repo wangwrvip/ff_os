@@ -5,7 +5,7 @@
 
 ## 背景与目标
 
-用户希望 ffos 有一个类似飞牛 fnOS「资源管理器」（应用 ID `trim.resource-manager`，界面名 ResourceMonitor）的内置应用。对 fnOS 该应用的静态分析显示，它是一个**只读**的系统资源监视面板：顶层「性能」「进程管理」两个分区；性能下有概览、CPU、内存、网络（以及有对应硬件才出现的 GPU、NPU）；数据每 3 秒轮询；没有结束进程、筛选、导出或告警设置。
+用户希望 ffos 有一个类似飞牛 fnOS「资源管理器」（应用 ID `trim.resource-manager`，界面名 ResourceMonitor）的内置应用。对 fnOS 该应用的静态分析显示，它是一个**只读**的系统资源管理面板：顶层「性能」「进程管理」两个分区；性能下有概览、CPU、内存、网络（以及有对应硬件才出现的 GPU、NPU）；数据每 3 秒轮询；没有结束进程、筛选、导出或告警设置。
 
 ffos 已有的「状态监控」应用偏重历史趋势（分钟级聚合、小时/天范围）。本需求新增一个内置应用「资源管理器」，提供**秒级、细粒度**的实时资源视图和进程列表，与「状态监控」并存，不改动现有应用。
 
@@ -55,7 +55,7 @@ fnOS 资源管理器的功能与本需求的对应：
 { "id": "resource-manager", "title": "资源管理器", "icon": "📊", "view": "web/src/views/ResourceMonitorView.vue", "width": 1120, "height": 700, "adminOnly": false }
 ```
 
-ID 与模块目录名 `resource-manager` 保持一致，便于追溯；界面上叫「资源管理器」而不是「资源管理器」，因为它是只读监视，而 ffos 已有「文件管理」，两个「管理器」并列容易混淆。
+ID 与模块目录名 `resource-manager` 保持一致，便于追溯；界面上叫「资源管理器」，与 fnOS 的叫法一致。
 
 ### 2. 后端：按需采样器
 
@@ -173,7 +173,7 @@ func (s *DetailSampler) Processes(ctx context.Context) (ProcessList, error)
 
 ## 待用户确认的决策
 
-1. 应用在界面上叫「资源管理器」（ID 仍为 `resource-manager`）。如果希望与 fnOS 的叫法一致改成「资源管理器」，只需改清单里的 `title` 一处。
+1. 应用在界面上叫「资源管理器」（ID 仍为 `resource-manager`），与 fnOS 的叫法一致。
 2. 与现有「状态监控」并存而不是合并：新应用管实时与进程，旧应用管历史趋势。
 3. 进程列表仅管理员可见；性能数据登录即可查看。
 4. 第一版不做：服务树、每进程的网络流量与端口、GPU/NPU/风扇、磁盘温度、结束进程。
