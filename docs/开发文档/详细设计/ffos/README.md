@@ -1,6 +1,6 @@
 # ffos 模块详细设计
 
-更新日期：2026-12-23
+更新日期：2026-12-24
 
 ## 模块概述
 
@@ -18,8 +18,7 @@ ffos 是运行在 Linux（第一版以 Ubuntu 22.04/24.04 LTS 为目标）上的
 
 第一版对外接口包括：
 
-- REST API：`/api/v1/*`（认证、用户、固定文件空间/文件、设备、监控、应用、设置、审计）；
-- WebSocket：`/api/v1/ws`（指标订阅推送）；
+- REST API：`/api/v1/*`（认证、用户、固定文件空间/文件、设备、资源管理器、应用、设置、审计）；
 - 应用网关：`/apps/<id>/*`（HTTP + WebSocket 代理）；
 - 桌面宿主消息协议：iframe 应用与桌面壳的 `postMessage` 消息（`ffos:context`、`ffos:window.setTitle`、`ffos:notify`、`ffos:resize`、`ffos:open`）。
 
@@ -37,7 +36,7 @@ SQLite 数据表（详见设计文档第 8 节）：
 - `users`、`sessions`：账户与会话；
 - `file_roots`、`user_file_roots`：唯一固定文件空间（`<data_root>/files`，名称为「文件空间」）与用户 `rw`/`ro` 授权；普通用户默认无文件权限；历史任意路径根由 `files.Service.EnsureRoot` 启动时清理；
 - `apps`、`app_access`：应用元数据（含 manifest v2 的 `permissions`）与用户授权；
-- `metrics_history`：1 分钟聚合指标历史；
+- `metrics_history`：1 分钟聚合指标历史（由资源管理器维护）；
 - `audit_logs`、`settings`：审计日志与业务配置；Docker daemon 配置不落 SQLite，持久化在 `/etc/docker/daemon.json`。
 
 启动级配置位于 `/etc/ffos/config.toml`（含应用安装授权校验公钥 `app_public_key`）；应用数据位于 `/userdata/ff_os/data/apps/<id>/`（`data_root`、`data/apps`、`apps`、`run_dir` 及安装目录 0755 对专用用户可遍历；每个应用数据目录 0700 归属专用用户）。文件管理固定根位于 `<data_root>/files`（0755 root:root，自动创建），不暴露 `data/` 与 `apps/`；`/api/v1/file-roots` 仅保留管理员只读查询与用户授权，不再提供新增/修改/删除任意路径根接口。
@@ -47,7 +46,7 @@ SQLite 数据表（详见设计文档第 8 节）：
 - 登录 → 进入桌面 → 打开内置页面或应用窗口；
 - 文件浏览、上传（流式临时文件 + 原子重命名）、下载（Range）；
 - 设备信息读取、存储挂载/卸载、网络配置（仅 admin）；
-- 指标 2 秒采样 → WebSocket 推送；1 分钟聚合写 SQLite；
+- 资源管理器：实时数据由前端 3 秒轮询 `/api/v1/resmon/summary` 按需采样；后台每 2 秒采样并写 1 分钟聚合历史，供 `/api/v1/resmon/history` 查询；
 - 应用包安装 → 校验 manifest → 解压 → 校验 `app-key.json` 授权（Ed25519 离线验签 + `id/name` 绑定，失败 403 且无副作用）→ 若声明 `docker` 权限则校验 `docker` 组与 `/var/run/docker.sock` → 创建专用用户与目录 → 生成 systemd 单元（含 `SupplementaryGroups=docker`）→ 启动 → 注册桌面入口；点击入口经 `/apps/<id>/` 网关加载；
 - Docker 设置读写 → 管理员 `GET/PATCH /api/v1/docker/settings`（PATCH 带 CSRF）→ `dockerdaemon` 校验并原子写 `/etc/docker/daemon.json`（保留未知键）→ 有变化时 `systemctl restart docker`，失败回滚旧文件并尽力 `systemctl start docker` 恢复服务 → 写审计。
 
@@ -58,13 +57,13 @@ SQLite 数据表（详见设计文档第 8 节）：
 - 后端：Go（CGO 关闭）、纯 Go SQLite 驱动、单二进制内嵌前端；systemd。
 - 前端：Vue 3 + TypeScript + Vite、Pinia、Vue Router、轻量图表库（uPlot 或同等）。
 - 内部应用清单与裁剪：内置应用由 `internal/internalapps/apps.json` 定义，可用构建参数 `APPS` 只携带其中一部分（见 `详细设计/app-build/README.md`）。
-- 资源管理器：实时资源视图与进程列表，由 `internal/metrics` 的按需采样器提供数据（见 `详细设计/resource-manager/README.md`）。
+- 资源管理器：实时资源视图、进程列表与历史曲线，由 `internal/metrics` 的按需采样器与历史采集器提供数据（见 `详细设计/resource-manager/README.md`）。
 - 运行环境：Ubuntu 22.04/24.04 LTS（amd64/arm64）、systemd、`iproute2`/`util-linux`；NetworkManager 或 netplan；`smartmontools` 可选。
 
 ## 测试要点
 
 - 单元测试：路径逃逸（`..`、符号链接、前缀混淆）、密码与会话、CSRF、RBAC 矩阵、manifest 校验、应用包解压防逃逸、指标差值计算、网关头清洗与路径重写、文件搜索限流。
-- 集成测试：登录与权限、文件 CRUD/上传下载/搜索、设备信息与 loop 挂载、WebSocket 指标与历史、应用安装/生命周期/网关代理、示例应用与宿主协议、服务重启。
+- 集成测试：登录与权限、文件 CRUD/上传下载/搜索、设备信息与 loop 挂载、资源管理器快照与历史、应用安装/生命周期/网关代理、示例应用与宿主协议、服务重启。
 - 资源验收：二进制大小、空闲/峰值 RSS、数据目录上限。
 - 用例文档见 `详细设计/测试设计/用例/ffos.md`。
 - 应用安装授权：Ed25519 离线验签与 `app-key.json` 绑定由 `app-auth` 模块实现，覆盖配置校验、缺失/无效/未配置公钥 403、无安装副作用、版本共用 key 与不追溯存量应用（`internal/apps/appkey*_test.go`、`internal/httpapi/appkey_handlers_test.go`、`internal/config/config_test.go`）。
@@ -97,3 +96,4 @@ SQLite 数据表（详见设计文档第 8 节）：
   - 纯静态：[examples/apps/static-hello](../../../../examples/apps/static-hello)；
   - 带服务（Go Unix socket）：[examples/apps/service-demo](../../../../examples/apps/service-demo)，`make examples` 编译 `bin/server`。
 - 校验测试：`internal/apps/examples_test.go`、`tests/pack_app_test.sh`。
+| 2026-12-24 | v0.11 | TASK-008：移除「状态监控」应用（`/api/v1/metrics/*`、`/api/v1/ws`、WebSocket Hub 与 `MetricsView.vue`）；历史曲线与设置并入资源管理器（`/api/v1/resmon/history`、`resmon.*` 设置键、磁盘子标签、范围切换、概览负载） |

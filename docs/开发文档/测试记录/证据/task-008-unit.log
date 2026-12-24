@@ -1,0 +1,23 @@
+ok  	ffos/cmd/ffos	0.576s
+ok  	ffos/cmd/ffos-app	0.069s
+?   	ffos/examples/apps/service-demo/server	[no test files]
+ok  	ffos/internal/appdev	3.265s
+ok  	ffos/internal/apps	2.592s
+ok  	ffos/internal/audit	0.509s
+ok  	ffos/internal/auth	0.167s
+ok  	ffos/internal/config	0.006s
+ok  	ffos/internal/dockerdaemon	0.694s
+ok  	ffos/internal/files	0.809s
+ok  	ffos/internal/gateway	0.763s
+ok  	ffos/internal/httpapi	5.910s
+ok  	ffos/internal/internalapps	0.005s
+ok  	ffos/internal/metrics	0.747s
+?   	ffos/internal/platform	[no test files]
+ok  	ffos/internal/platform/ubuntu	0.005s
+ok  	ffos/internal/store	0.365s
+?   	ffos/web	[no test files]
+EXIT=0
+--- vet
+VET_EXIT=0
+--- gofmt
+GOFMT_DONE

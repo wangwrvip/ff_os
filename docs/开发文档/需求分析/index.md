@@ -22,6 +22,7 @@
 | REQ-005 | 资源管理器内置应用 | 已完成（真机验收待环境） | resource-manager | 见 `REQ-005-resource-manager-app.md` 的 AC-1～AC-9 | [REQ-005-resource-manager-app.md](REQ-005-resource-manager-app.md) |
 | REQ-006 | 内部应用清单与可配置裁剪编译 | 已完成 | app-build | 见 `REQ-006-internal-app-build.md` 的 AC-1～AC-8 | [REQ-006-internal-app-build.md](REQ-006-internal-app-build.md) |
 | REQ-007 | Kconfig 与 make menuconfig 构建配置 | 已完成（真实终端中操作菜单待人工验收） | app-build | 见 `REQ-007-kconfig-menuconfig.md` 的 AC-1～AC-9 | [REQ-007-kconfig-menuconfig.md](REQ-007-kconfig-menuconfig.md) |
+| REQ-008 | 资源管理器整合状态监控 | 已完成（真机验收待环境） | resource-manager | AC-1～AC-8（见需求卡） | [REQ-008-resource-manager-consolidate-metrics.md](REQ-008-resource-manager-consolidate-metrics.md) |
 
 新增需求时复制 `_模板_需求卡.md`，填写后在总表补一行。
 
@@ -45,3 +46,4 @@
 | 2026-12-24 | REQ-007 | 实现与验证完成；AC-1～AC-9 均已通过，状态更新为已完成（真实终端中操作菜单待人工验收） | TASK-007 实施与测试记录 |
 | 2026-12-23 | REQ-005 | 新建需求卡：资源管理器内置应用（full 档位） | 用户要求做一个类似飞牛资源管理器的内置应用；在 TASK-006 完成后开始 |
 | 2026-12-23 | REQ-005 | 实现与验证完成；AC-1～AC-9 均已通过，状态更新为已完成（真机验收待环境） | TASK-005 实施与测试记录 |
+| 2026-12-24 | REQ-008 | 新建需求卡：资源管理器整合状态监控并移除状态监控应用（full 档位） | 用户指出状态监控与资源管理器功能重叠，要求把分级历史曲线并入资源管理器并去掉状态监控应用；合并方式经选择菜单确认 |

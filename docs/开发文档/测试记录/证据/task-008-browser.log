@@ -1,0 +1,25 @@
+===== 浏览器验收（TASK-008，2026-12-24；Chromium 无头模式 1440×900；二进制 build/ffos；临时实例 + 初始化 admin；SQLite 种入 120 个分钟历史点） =====
+桌面图标: [{"id":"app-icon-files","title":"📁\n文件管理"},{"id":"app-icon-devices","title":"🖥\n设备管理"},{"id":"app-icon-resource-manager","title":"📊\n资源管理器"},{"id":"app-icon-apps","title":"🧩\n应用中心"},{"id":"app-icon-settings","title":"⚙\n系统设置"}]
+存在状态监控图标: false
+资源管理器已打开: true
+子标签: ["概览","CPU","内存","网络","磁盘"]
+顶层分区: ["性能","进程"]
+概览负载卡片: "0.41 / 0.85 / 1.16"
+CPU 面板存在: true
+CPU 面板范围栏按钮: ["实时","1 小时","6 小时","24 小时","7 天"]
+点击 CPU 1 小时后的请求数: 1
+磁盘面板存在: true
+磁盘明细表存在: true
+磁盘表行数: 3
+磁盘面板范围栏按钮: ["实时","1 小时","6 小时","24 小时","7 天"]
+点击磁盘 1 小时后的请求数: 3
+内存面板范围栏按钮: ["实时","1 小时","6 小时","24 小时","7 天"]
+点击内存 24 小时后的请求数: 5
+网络面板范围栏按钮: ["实时","1 小时","6 小时","24 小时","7 天"]
+点击网络 6 小时后的请求数: 7
+history 请求 URL: ["http://127.0.0.1:18098/api/v1/resmon/history?metric=cpu.usage&from=1798099850&to=1798103450","http://127.0.0.1:18098/api/v1/resmon/history?metric=disk.read_bps&from=1798099853&to=1798103453","http://127.0.0.1:18098/api/v1/resmon/history?metric=disk.write_bps&from=1798099853&to=1798103453","http://127.0.0.1:18098/api/v1/resmon/history?metric=memory.used&from=1798017054&to=1798103454","http://127.0.0.1:18098/api/v1/resmon/history?metric=memory.total&from=1798017054&to=1798103454","http://127.0.0.1:18098/api/v1/resmon/history?metric=net.rx_bps&from=1798081856&to=1798103456","http://127.0.0.1:18098/api/v1/resmon/history?metric=net.tx_bps&from=1798081856&to=1798103456"]
+监控设置页签存在: true
+间隔/保留输入值: {"interval":"2","retention":"7"}
+非 200 请求: []
+页面异常/错误: []
+说明：另以空库（不种历史点）复验，历史档请求返回 {"points":[]} 时 CPU 图例为「CPU 使用率—」、保持 1 个 canvas 的空图，不回退实时曲线；修复前同场景会显示实时曲线（"CPU 使用率2.7%"）。

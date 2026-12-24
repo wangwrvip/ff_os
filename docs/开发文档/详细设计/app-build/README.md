@@ -86,7 +86,7 @@ ServerOption WithInternalApps(Set set)
 
 ```text
 *serveComponents, error startComponents(context.Context ctx, config.Config cfg, *sql.DB db, Set selection)
-  用途：按选择创建并启动后台组件（metrics 采集与历史清理协程、apps 管理器、files 固定根初始化）
+  用途：按选择创建并启动后台组件（resource-manager 采集与历史清理协程、apps 管理器、files 固定根初始化）
   返回：已创建的组件；未启用的应用对应字段为 nil。组件的 serverOptions() 固定带上应用选择，
         httpapi.NewServer 据此只注册启用应用的路由
   错误码：files 启用但固定根初始化失败时返回 ensure files root 错误
@@ -243,12 +243,11 @@ python3 tools/kconfig/ffos_config.py check
 | 核心（始终） | — | `auth`、`audit` | `GET /api/v1/setup/status`、`POST /api/v1/setup`、`POST /api/v1/auth/login`、`GET /api/v1/auth/me`、`POST /api/v1/auth/logout`、`POST /api/v1/users/{id}/password`；静态资源与 SPA 回退；审计记录与每日审计清理 |
 | `files` 文件管理 | `web/src/views/FilesView.vue` | `internal/files` | `GET /api/v1/files/roots`、`GET /api/v1/file-roots`、`GET`/`PUT /api/v1/users/{id}/file-roots`、`/api/v1/files/{list,stat,mkdir,rename,copy,move,delete,upload,download,search}`；启动时创建固定根 `<data_root>/files` |
 | `devices` 设备管理 | `web/src/views/DeviceView.vue` | `internal/platform/ubuntu` | `GET /api/v1/device/{info,storage,network,sensors,peripherals}`、`POST /api/v1/device/storage/{mount,unmount}`、`PATCH /api/v1/device/network/{iface}` |
-| `metrics` 状态监控 | `web/src/views/MetricsView.vue` | `internal/metrics` | `GET /api/v1/metrics/current`、`GET /api/v1/metrics/history`、`GET /api/v1/ws`；采样协程、历史清理协程、推送 Hub。采样间隔与保留期直接读数据库 `settings` 表，不依赖 `settings` 应用 |
-| `resource-manager` 资源管理器 | `web/src/views/ResourceMonitorView.vue` | `internal/metrics`（按需采样器） | `GET /api/v1/resmon/summary`、`GET /api/v1/resmon/processes`；没有后台任务，请求到来时才采样 |
+| `resource-manager` 资源管理器 | `web/src/views/ResourceMonitorView.vue` | `internal/metrics`（按需采样器 + 历史采集器） | `GET /api/v1/resmon/summary`、`GET /api/v1/resmon/processes`、`GET /api/v1/resmon/history`；按需采样 + 后台每 2 秒采样并聚合 1 分钟历史、每日清理；采样间隔与保留期读 `settings` 表的 `resmon.*` 键，不依赖 `settings` 应用 |
 | `apps` 应用中心 | `web/src/views/AppsView.vue` | `internal/apps`、`internal/gateway` | `GET /api/v1/apps`、`POST /api/v1/apps/install`、`DELETE`/`PATCH /api/v1/apps/{id}`、`POST /api/v1/apps/{id}/{start,stop,restart}`、`GET /api/v1/apps/{id}/{logs,icon}`、`/apps/` 网关；应用管理器与网关。未启用时 ffos 不改动已安装应用的 systemd 单元 |
 | `settings` 系统设置 | `web/src/views/SettingsView.vue` | 设置、用户、审计查询、`internal/dockerdaemon` | `GET`/`POST /api/v1/users`、`PATCH`/`DELETE /api/v1/users/{id}`、`GET /api/v1/audit/logs`、`GET`/`PATCH /api/v1/settings`、`GET`/`PATCH /api/v1/docker/settings`；Docker 设置存储 |
 
-跨应用的页面依赖由前端按 `isInternalAppEnabled` 处理：`files` 未启用时系统设置隐藏「文件空间」「用户授权」页签；`metrics` 未启用时隐藏「监控设置」页签；`apps` 未启用时桌面不请求应用列表。
+跨应用的页面依赖由前端按 `isInternalAppEnabled` 处理：`files` 未启用时系统设置隐藏「文件空间」「用户授权」页签；`resource-manager` 未启用时隐藏「监控设置」页签；`apps` 未启用时桌面不请求应用列表。
 
 ## 依赖
 

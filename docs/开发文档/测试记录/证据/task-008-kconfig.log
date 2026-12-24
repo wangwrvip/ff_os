@@ -1,0 +1,23 @@
+python3 -m unittest discover -s tools/kconfig -p 'test_*.py'
+............................
+----------------------------------------------------------------------
+Ran 28 tests in 0.014s
+
+OK
+bash tests/kconfig_test.sh
+[kconfig] 1) 没有 .config
+[kconfig] 2) 有 .config 时按它裁剪
+[kconfig] 3) 命令行 APPS 覆盖 .config
+[kconfig] 4) 旧的 .config 缺少条目
+[kconfig] 5) 全部取消
+[kconfig] 6) 损坏的 .config
+[kconfig] 7) 真实构建
+[kconfig] 8) 触发构建的脚本忽略本地 .config
+[kconfig] 9) 忽略规则
+[kconfig] 10) make menuconfig 的命令
+[kconfig] 10.5) 菜单冒烟
+menuconfig 冒烟通过：取消「设备管理」并保存，其余 4 个应用保持启用
+[kconfig] 11) 收尾检查
+[kconfig] 全部构建配置检查通过
+FFOS_KCONFIG_OK
+KCONFIG_EXIT=0

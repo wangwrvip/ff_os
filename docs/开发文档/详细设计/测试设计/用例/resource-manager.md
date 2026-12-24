@@ -4,7 +4,7 @@
 | --- | --- |
 | 模块 | resource-manager |
 | 关联设计 | 详细设计/resource-manager/README.md |
-| 更新日期 | 2026-12-23 |
+| 更新日期 | 2026-12-24 |
 
 ## 用例清单
 
@@ -36,6 +36,12 @@
 | TC-RESMON-024 | REQ-005 AC-3 | vitest（运行真实 uPlot） | 以字节量级的数值渲染曲线 | 纵轴刻度显示为「9.3 GB」这样的可读单位并完整显示，不被裁剪；内存与网络面板各自传入字节、速率的格式化函数 | `ResmonLineChart.legend.test.ts`、`ResmonMemory.test.ts` |
 | TC-RESMON-025 | REQ-005 AC-3 | vitest（运行真实 uPlot） | 鼠标未悬停时创建图表并推入新数据 | 图例显示每条序列最新点的值与时间，随数据更新而刷新；窗口为空的序列显示「—」 | `ResmonLineChart.legend.test.ts` |
 | TC-RESMON-026 | REQ-005 AC-1～AC-4 | Chromium 无头浏览器 | 登录、打开应用、切换各分区、点击排序列头 | 应用每 3 秒请求一次；各面板显示真实数据；进程表排序与持久化生效；表内没有操作按钮；没有页面异常 | 浏览器验收（临时工具；证据 `测试记录/证据/task-005-browser.log` 与截图） |
+| TC-RESMON-027 | REQ-008 AC-1 | 仓库源码；默认构建 | 读取清单、Kconfig 与桌面 | 清单只剩 5 个应用且不含 `metrics`；Kconfig 与之一致；桌面不再出现「状态监控」 | `internalapps`、`tools/kconfig`、`registry.test.ts` |
+| TC-RESMON-028 | REQ-008 AC-2、AC-3 | vitest + 无头 Chromium | 挂载资源管理器，切换各子标签与范围栏；浏览器打开各子标签并切换历史档 | 子标签含「磁盘」；概览卡片显示 1/5/15 分钟负载；磁盘子标签显示磁盘读写历史曲线；范围栏含「实时 / 1 小时 / 6 小时 / 24 小时 / 7 天」并触发对应查询；历史档无点（空库/加载中/失败）时保持空图与图例「—」，不回退实时曲线，切换范围立即清空旧点 | `ResourceMonitorView.test.ts`、`useResmonHistory.test.ts`、各面板测试、`测试记录/证据/task-008-browser.log` |
+| TC-RESMON-029 | REQ-008 AC-3、AC-4 | 临时 SQLite | 未登录/管理员分别请求 `GET /api/v1/resmon/history`，并请求旧接口 | history 未登录 401、管理员 200 且参数校验返回 400（原 `METRICS_INVALID` 改为 `RESMON_INVALID`）；`/api/v1/metrics/current`、`/api/v1/metrics/history`、`/api/v1/ws` 为 404 | `httpapi` 测试、归属表与探针表 |
+| TC-RESMON-030 | REQ-008 AC-5 | 临时 SQLite / 裁剪构建 | 仅启用 `resource-manager` 与不含它两种构建 | 启用时采集器与历史清理协程启动、接口可用；裁剪时不启动后台协程且 `/api/v1/resmon/*` 404、桌面无入口 | `cmd/ffos/serve_selection_test.go`、`tests/build_selection_test.sh` |
+| TC-RESMON-031 | REQ-008 AC-6 | 临时 SQLite / vitest | 读写设置与「监控设置」页签 | 页签仅在 `resource-manager` 编入时显示；读写 `resmon.sample_interval_seconds`（1～5）与 `resmon.retention_days`（1～90）并热更新；旧 `metrics.*` 键被拒绝 | `httpapi/settings_handlers_test.go`、`SettingsView.test.ts`、`SettingsView.trimmed.test.ts` |
+| TC-RESMON-032 | REQ-008 AC-7 | 全部单测通过 | 运行全量回归与裁剪/配置脚本 | `make test`、`make web-test`、`vue-tsc`、`make build`、集成冒烟、`tests/build_selection_test.sh`、`make test-kconfig`、`doc_lint` 全部通过 | 各验证命令 |
 
 ## 维护规则
 
