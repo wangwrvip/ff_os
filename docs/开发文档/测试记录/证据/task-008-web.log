@@ -5,35 +5,35 @@
 
  RUN  v1.6.1 /home/wangwenrong/work/wangwrtest/ffos_dir/ffos/web
 
- ✓ src/views/resmon/useResmonPolling.test.ts  (9 tests) 47ms
- ✓ src/stores/apps.test.ts  (6 tests) 14ms
- ✓ src/views/resmon/useResmonHistory.test.ts  (10 tests) 36ms
- ✓ src/views/resmon/ResmonLineChart.test.ts  (17 tests) 92ms
+ ✓ src/views/resmon/useResmonPolling.test.ts  (9 tests) 24ms
+ ✓ src/stores/apps.test.ts  (6 tests) 18ms
+ ✓ src/views/resmon/useResmonHistory.test.ts  (10 tests) 24ms
+ ✓ src/views/resmon/ResmonLineChart.test.ts  (17 tests) 78ms
  ✓ src/views/resmon/ResmonLineChart.legend.test.ts  (7 tests) 247ms
- ✓ src/views/resmon/ResmonNetwork.test.ts  (7 tests) 189ms
- ✓ src/views/resmon/ResmonProcesses.test.ts  (11 tests) 347ms
- ✓ src/views/resmon/ResmonOverview.test.ts  (11 tests) 355ms
- ✓ src/views/AppsView.test.ts  (7 tests) 285ms
- ✓ src/views/FilesView.test.ts  (9 tests) 356ms
- ✓ src/views/SettingsView.trimmed.test.ts  (3 tests) 174ms
+ ✓ src/views/resmon/ResmonProcesses.test.ts  (11 tests) 310ms
+ ✓ src/views/resmon/ResmonOverview.test.ts  (11 tests) 344ms
+ ✓ src/views/resmon/ResmonNetwork.test.ts  (7 tests) 214ms
+ ✓ src/views/FilesView.test.ts  (9 tests) 349ms
+ ✓ src/views/AppsView.test.ts  (7 tests) 272ms
+ ✓ src/views/SettingsView.trimmed.test.ts  (3 tests) 140ms
  ✓ src/views/DeviceView.test.ts  (7 tests) 473ms
- ✓ src/views/SettingsView.test.ts  (9 tests) 382ms
- ✓ src/shell/DesktopShell.test.ts  (5 tests) 241ms
- ✓ src/views/ResourceMonitorView.test.ts  (10 tests) 482ms
- ✓ src/views/resmon/ResmonMemory.test.ts  (5 tests) 177ms
- ✓ src/wm/protocol.test.ts  (5 tests) 23ms
- ✓ build/internal-apps.test.ts  (26 tests) 25ms
- ✓ src/wm/windowStore.test.ts  (7 tests) 20ms
- ✓ src/stores/auth.test.ts  (3 tests) 34ms
- ✓ src/api/client.test.ts  (2 tests) 7ms
- ✓ src/apps/registry.test.ts  (3 tests) 15ms
- ✓ src/views/LoginView.test.ts  (1 test) 64ms
- ✓ src/shell/DesktopShell.trimmed.test.ts  (1 test) 51ms
+ ✓ src/views/SettingsView.test.ts  (9 tests) 396ms
+ ✓ src/shell/DesktopShell.test.ts  (5 tests) 290ms
+ ✓ src/views/ResourceMonitorView.test.ts  (10 tests) 473ms
+ ✓ build/internal-apps.test.ts  (26 tests) 44ms
+ ✓ src/wm/protocol.test.ts  (5 tests) 31ms
+ ✓ src/wm/windowStore.test.ts  (7 tests) 22ms
+ ✓ src/stores/auth.test.ts  (3 tests) 23ms
+ ✓ src/views/resmon/ResmonMemory.test.ts  (5 tests) 195ms
+ ✓ src/api/client.test.ts  (2 tests) 6ms
+ ✓ src/apps/registry.test.ts  (3 tests) 7ms
+ ✓ src/views/LoginView.test.ts  (1 test) 69ms
+ ✓ src/shell/DesktopShell.trimmed.test.ts  (1 test) 66ms
 
  Test Files  24 passed (24)
       Tests  181 passed (181)
-   Start at  17:11:17
-   Duration  4.79s (transform 6.16s, setup 1.50s, collect 16.14s, tests 4.14s, environment 20.06s, prepare 4.65s)
+   Start at  08:18:17
+   Duration  4.65s (transform 6.32s, setup 595ms, collect 17.30s, tests 4.12s, environment 19.54s, prepare 4.54s)
 
 WEB_EXIT=0
 --- vue-tsc
