@@ -20,11 +20,16 @@ fi
 "$CLI" keygen --private "$TMP/platform.key" --public "$TMP/platform.pub" > "$TMP/keygen.out"
 grep -q '^app_public_key = "' "$TMP/keygen.out" || { echo "keygen missing app_public_key output"; exit 1; }
 
-# 正常打包 static-hello：退出码 0，包内含 manifest.json 与 ui/index.html。
+# 正常打包 static-hello：退出码 0，包内只含运行时白名单（manifest/icon/ui），不含源码文档脚本。
 "$ROOT/scripts/pack-app.sh" "$ROOT/examples/apps/static-hello" "$TMP/static.opkg"
 LIST="$(tar -tzf "$TMP/static.opkg")"
 echo "$LIST" | grep -qx 'manifest.json' || { echo "missing manifest.json"; exit 1; }
 echo "$LIST" | grep -qx 'ui/index.html' || { echo "missing ui/index.html"; exit 1; }
+echo "$LIST" | grep -qx 'icon.svg' || { echo "missing icon.svg"; exit 1; }
+if echo "$LIST" | grep -Eq '^(server|docs|scripts|tools)/|^(Makefile|go\.mod|README\.md)$'; then
+  echo "static package contains non-runtime entries"
+  exit 1
+fi
 
 # 目录不存在：必须失败（非 0）。
 if "$ROOT/scripts/pack-app.sh" "$TMP/does-not-exist" "$TMP/x.opkg" >/dev/null 2>&1; then
@@ -69,6 +74,10 @@ TPL_LIST="$(tar -tzf "$TPL_OPKG")"
 for f in manifest.json app-key.json bin/server icon.svg ui/index.html; do
   echo "$TPL_LIST" | grep -qxF "$f" || { echo "app-template package missing $f"; exit 1; }
 done
+if echo "$TPL_LIST" | grep -Eq '^(server|docs|scripts|tools)/|^(go\.mod|go\.sum|Makefile|README\.md|\.gitignore)$'; then
+  echo "app-template package contains non-runtime entries"
+  exit 1
+fi
 check_app_key_in_opkg "$TPL_OPKG" "com.example.app" "Example App"
 
 # SSH 独立应用（apps/ssh-terminal）：独立工程构建、签发 key、打包、包内容与 manifest 校验。
@@ -94,6 +103,10 @@ for f in manifest.json app-key.json icon.svg ui/index.html ui/app.js ui/vendor/x
 done
 if echo "$SSH_LIST" | grep -Eq '(^|/)(\.git|node_modules|dist)/|\.opkg$'; then
   echo "ssh-terminal package contains excluded entries"
+  exit 1
+fi
+if echo "$SSH_LIST" | grep -Eq '^(server|docs|scripts|tools)/|^(go\.mod|go\.sum|Makefile|README\.md|\.gitignore)$|^ui/app_test\.mjs$'; then
+  echo "ssh-terminal package contains non-runtime entries"
   exit 1
 fi
 check_app_key_in_opkg "$TMP/ssh-terminal.opkg" "com.example.ssh-terminal" "SSH 终端"

@@ -237,40 +237,25 @@ func TestInitProject(t *testing.T) {
 	}
 }
 
-// TestPack 验证打包内容、排除目录与 ffos ExtractPackage 兼容性。
+// TestPack 验证运行时白名单打包、开发目录不入包与 ffos ExtractPackage 兼容性。
 func TestPack(t *testing.T) {
 	dir := t.TempDir()
 	writeAppFiles(t, dir, testServiceManifest, map[string]string{
 		"icon.svg": "<svg/>", "ui/index.html": "<h1>hi</h1>", "bin/server": "#!/bin/sh\n",
 		".git/config": "x", "node_modules/pkg/a.js": "x", "dist/old.js": "x", "old.opkg": "x",
+		// 以下源码、文档、工具与脚本不属于运行时白名单，不应进入 .opkg。
+		"server/main.go": "package main\n", "docs/README.md": "# doc\n",
+		"scripts/build.sh": "#!/bin/sh\n", "tools/x.py": "print(1)\n",
+		"Makefile": "all:\n", "go.mod": "module example.com/app\n",
+		"README.md": "# app\n", "CLAUDE.md": "# claude\n", "fnos.host": "secret\n",
+		"ui/app_test.mjs": "// test\n", "ui/node_modules/a.js": "x", "ui/assets/extra.js": "console.log(1)\n",
 	})
 	out := filepath.Join(t.TempDir(), "out.opkg")
 	if err := Pack(dir, out); err != nil {
 		t.Fatalf("Pack: %v", err)
 	}
-	f, err := os.Open(out)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	gz, err := gzip.NewReader(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer gz.Close()
-	tr := tar.NewReader(gz)
-	names := map[string]bool{}
-	for {
-		hdr, err := tr.Next()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		names[hdr.Name] = true
-	}
-	for _, want := range []string{"manifest.json", "icon.svg", "ui/index.html", "bin/server"} {
+	names := listAppTarGzNames(t, out)
+	for _, want := range []string{"manifest.json", "icon.svg", "ui/index.html", "ui/assets/extra.js", "bin/server"} {
 		if !names[want] {
 			t.Errorf("packed names missing %q: %v", want, names)
 		}
@@ -279,6 +264,15 @@ func TestPack(t *testing.T) {
 		if strings.HasPrefix(name, ".git/") || strings.HasPrefix(name, "node_modules/") ||
 			strings.HasPrefix(name, "dist/") || strings.HasSuffix(name, ".opkg") {
 			t.Errorf("packed name should be excluded: %q", name)
+		}
+		// 白名单之外的顶层源码/文档/工具/构建文件与本地凭据不得入包。
+		switch {
+		case strings.HasPrefix(name, "server/"), strings.HasPrefix(name, "docs/"),
+			strings.HasPrefix(name, "scripts/"), strings.HasPrefix(name, "tools/"),
+			name == "Makefile", name == "go.mod", name == "README.md",
+			name == "CLAUDE.md", name == "fnos.host",
+			strings.HasPrefix(name, "ui/app_test.mjs"), strings.HasPrefix(name, "ui/node_modules/"):
+			t.Errorf("packed name is outside runtime whitelist: %q", name)
 		}
 	}
 	// 打包产物应可被 ffos ExtractPackage 安全解压并解析。
