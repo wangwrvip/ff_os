@@ -194,6 +194,25 @@ function pct(value: number | undefined): string {
   border-radius: 8px;
   background: #fff;
 }
+/* 曲线标题与范围栏同一行、范围栏靠右，与内存/网络/磁盘面板一致。 */
+.chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.chart-head h3 {
+  margin: 0;
+}
+.panel-error {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 12px;
+}
 .chart-card h3,
 .table-card h3 {
   margin: 0 0 6px;
