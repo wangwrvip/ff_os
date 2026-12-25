@@ -91,7 +91,7 @@ SQLite 数据表（详见设计文档第 8 节）：
 
 - 开发指南：[docs/app-dev/guide.md](../../../app-dev/guide.md)（manifest、包结构、环境变量、网关/身份头、Host Bridge、调试与信任边界）。
 - manifest JSON Schema：[docs/app-dev/manifest.schema.json](../../../app-dev/manifest.schema.json)。
-- 打包脚本：[scripts/pack-app.sh](../../../../scripts/pack-app.sh)（`scripts/pack-app.sh <app-dir> <output.opkg>`）。
+- 打包脚本：[scripts/pack-app.sh](../../../../scripts/pack-app.sh)（`scripts/pack-app.sh <app-dir> <output.opkg>`；只打包运行时白名单 `manifest.json`、manifest.icon 指向的图标、可选 `app-key.json`、`ui/` 与服务应用 `manifest.service.command[0]`）。
 - 示例应用：
   - 纯静态：[examples/apps/static-hello](../../../../examples/apps/static-hello)；
   - 带服务（Go Unix socket）：[examples/apps/service-demo](../../../../examples/apps/service-demo)，`make examples` 编译 `bin/server`。

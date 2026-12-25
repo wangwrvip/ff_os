@@ -54,7 +54,7 @@ ffos 第一版已经提供应用开发接口（`docs/app-dev/guide.md`、`docs/a
 | AC-1 | 复制 `app-template/` 到 ffos 仓库外，执行模板 `make build` 与 `make pack` 成功生成可安装 `.opkg`，不引用 ffos 源码 | 独立目录构建测试/命令验证 |
 | AC-2 | `ffos-app init <dir> --kind static|service --id ...` 生成独立工程骨架，含 manifest/ui/构建与打包脚本 | CLI 单元测试 + 手工验证 |
 | AC-3 | `ffos-app validate <app-dir>` 对合法/非法 manifest、缺失图标、静态缺 `ui/index.html`、服务缺可执行文件、路径穿越等返回正确退出码与错误信息 | CLI 单元测试（与服务端规则一致性） |
-| AC-4 | `ffos-app pack <app-dir> <out.opkg>` 生成的包与 `scripts/pack-app.sh` 一致，manifest 在包根，排除 `.git`/`node_modules` 等开发垃圾 | CLI 单元测试 + `tar -tzf` 检查 |
+| AC-4 | `ffos-app pack <app-dir> <out.opkg>` 生成的包与 `scripts/pack-app.sh` 一致，manifest 在包根；只含运行时白名单（manifest/icon/ui/服务可执行/可选 app-key），源码、文档、工具、构建脚本与 `.git`/`node_modules` 等开发垃圾不入包 | CLI 单元测试 + `tar -tzf` 检查 |
 | AC-5 | `ffos-app dev <app-dir>` 本地以 `/apps/<id>/` 前缀访问应用；服务应用自动启动上游并代理 HTTP/WebSocket，注入模拟 `X-Ffos-*` 与 `X-Forwarded-Prefix` 并清洗客户端伪造头 | CLI 集成测试（httptest/本地端口） |
 | AC-6 | 开发文档说明独立工程结构、CLI 命令、本地调试、打包与安装；模板自带 README 可独立使用 | 文档检查 + 手工走查 |
 | AC-7 | TASK-002 SSH 应用按独立 Go 工程实现（`apps/ssh-terminal/` 自带 `go.mod`/Makefile/打包脚本），可单独构建打包且不依赖 ffos 内部包 | TASK-002 验收时检查 + 构建命令 |
@@ -65,3 +65,4 @@ ffos 第一版已经提供应用开发接口（`docs/app-dev/guide.md`、`docs/a
 | 日期 | 变更内容 | 原因 |
 | --- | --- | --- |
 | 2026-12-22 | 新建需求卡：独立应用工程模板与 ffos-app 开发 CLI（full 档位） | 用户要求应用可独立工程化、方便后续他人开发；用户确认模板+CLI、SSH 应用作为独立工程示例、新建 TASK-003 |
+| 2026-12-25 | AC-4 改为运行时白名单：打包只含 `manifest.json`、manifest.icon 指向的图标、可选 `app-key.json`、`ui/` 与服务应用 `manifest.service.command[0]`，源码/文档/工具/构建脚本不入包 | 用户要求打包限制为运行时必需内容 |

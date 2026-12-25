@@ -100,7 +100,7 @@ ffos-app validate .
 ```
 
 把生成的 `.opkg` 上传到 ffos 应用中心安装，安装后访问 `/apps/<id>/`。
-`pack` 会把应用根目录的 `app-key.json` 原样打入包根；打包自动排除 `.git/`、`node_modules/`、`dist/`、`.ffos-dev/`、`*.opkg`。
+`pack` 只打包运行时白名单：`manifest.json`、`icon.svg`、`ui/`、`bin/server`，以及存在时的 `app-key.json`；源码 `server/`、构建文件、脚本与 README 等不会进入 `.opkg`（白名单内的 `ui/` 也跳过 `node_modules/`、`dist/`、测试脚本与 `.DS_Store`）。
 
 静态应用（无 `server` 与 `service`）可直接用 `ui/` 目录实现页面：
 

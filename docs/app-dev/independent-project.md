@@ -1,6 +1,6 @@
 # 独立应用工程与 ffos-app CLI
 
-更新日期：2026-12-22
+更新日期：2026-12-25
 
 本文说明如何在 ffos 源码仓库之外独立开发、测试、调试、打包和发布 ffos 应用。
 运行时契约（`manifest.json`、`.opkg`、环境变量、统一网关、Host Bridge）见
@@ -122,11 +122,11 @@ ffos-app sign --key <platform.key> --manifest <manifest.json> [--out <dir|file.j
 
 `ffos-app pack <app-dir> <output.opkg>` 先校验目录，再生成 tar.gz 格式的 `.opkg`：
 
-- `manifest.json` 位于包根，成员路径相对包根；`ffos-app pack` 按 4.1 节同一规则校验 manifest（含 schemaVersion 1/2 与 `permissions` 约束），不通过则不生成包；根目录存在 `app-key.json` 时原样打入包根（缺失仍可打包，但启用授权的 ffos 安装会拒绝）；
-- 排除 `.git/`、`node_modules/`、`dist/`、`.ffos-dev/` 与 `*.opkg`；
+- 只打包运行时白名单，包根成员固定为：`manifest.json`、`manifest.icon` 指向的图标、`ui/`（存在时）、服务应用 `manifest.service.command[0]`，以及根目录存在时的 `app-key.json`（缺失仍可打包，但启用授权的 ffos 安装会拒绝）；`ffos-app pack` 按 4.1 节同一规则校验 manifest（含 schemaVersion 1/2 与 `permissions` 约束），不通过则不生成包；
+- 源码、文档、工具、测试、构建脚本与本地文件（如 `server/`、`docs/`、`scripts/`、`tools/`、`Makefile`、`go.mod`、`README.md`、`fnos.host`）不会进入 `.opkg`；白名单目录范围内仍跳过 `.git/`、`node_modules/`、`dist/`、`.ffos-dev/`、`*.opkg`、测试脚本（`*_test.*`/`*.test.*`/`*.spec.*`）与 `.DS_Store`；
 - 跳过输出文件自身，输出路径可位于应用目录内；
 - 拒绝符号链接等非常规文件（与服务端安全解压规则一致）；
-- 服务二进制仍是占位脚本时失败并提示 `make build`；
+- 服务二进制仍是占位脚本或缺失时失败并提示 `make build`；静态应用缺 `ui/index.html` 时失败；
 - 先写临时文件再原子重命名；失败退出码 1。
 
 生成的包与 `scripts/pack-app.sh` 兼容，可被 ffos `apps.ExtractPackage` 解压校验。

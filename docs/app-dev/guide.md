@@ -13,7 +13,7 @@ myapp.opkg（tar.gz）
 ├─ icon.svg / icon.png  # manifest.icon 指向的图标
 ├─ ui/                  # 纯静态应用必需：ui/index.html；服务应用可按需提供页面
 ├─ bin/                 # 服务应用必需：服务可执行文件（manifest.service.command[0]）
-└─ 其他应用自有文件
+└─ 其他应用自有文件      # 仅运行时所需（开发仓库中的源码/文档/工具/构建脚本不打入包）
 ```
 
 - **纯静态应用**：`manifest.json` 中不写 `service`，ffos 把 `ui/` 作为静态站点托管在 `/apps/<id>/`，要求存在 `ui/index.html`。
@@ -264,8 +264,9 @@ scripts/pack-app.sh examples/apps/service-demo build/service-demo.opkg
 ```
 
 脚本要求目录存在且包含 `manifest.json`，输出 tar.gz，`manifest.json` 位于包根；
-若工程根存在平台方签发的 `app-key.json` 会原样打入包根（正式安装前需先按 2.1 节申请并放入）。
-失败退出码非 0。
+只打包运行时白名单：`manifest.json`、`manifest.icon` 指向的图标、`ui/`（存在时）、服务应用
+`manifest.service.command[0]`，以及工程根存在时平台方签发的 `app-key.json`（正式安装前需先按 2.1 节
+申请并放入）。源码、文档、工具、测试、构建脚本与本地文件不会进入 `.opkg`。失败退出码非 0。
 
 ### 6.2 安装
 

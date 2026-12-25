@@ -10,7 +10,7 @@
 
 | 编号 | 关联需求 | 前置条件 | 步骤 | 预期 | 自动化 |
 | --- | --- | --- | --- | --- | --- |
-| TC-SSH-001 | REQ-002 | 已构建应用包 | 1. 运行 `scripts/pack-app.sh apps/ssh-terminal <out>.opkg` 2. 校验 manifest 与包内容 | 退出码 0；包含 `manifest.json`、`icon.svg`、`ui/index.html`、`ui/app.js`、`ui/vendor/*`、`bin/ssh-terminal`；manifest 通过 `ParseManifest`/`ValidateManifest` | `tests/pack_app_test.sh`（扩展 SSH 独立工程构建/打包/manifest/成员校验）+ `build/ffos-app validate`（通过） |
+| TC-SSH-001 | REQ-002 | 已构建应用包 | 1. 运行 `scripts/pack-app.sh apps/ssh-terminal <out>.opkg` 2. 校验 manifest 与包内容 | 退出码 0；只含运行时白名单 `manifest.json`、`icon.svg`、`ui/index.html`、`ui/app.js`、`ui/vendor/*`、`bin/ssh-terminal`；不含 `server/`、`go.mod`/`go.sum`、`Makefile`、`scripts/`、`README.md`、`ui/app_test.mjs`；manifest 通过 `ParseManifest`/`ValidateManifest` | `tests/pack_app_test.sh`（扩展 SSH 独立工程构建/打包/manifest/成员校验与白名单断言）+ `build/ffos-app validate`（通过） |
 | TC-SSH-002 | REQ-002 | 应用服务已启动 | 1. 经 `/apps/com.example.ssh-terminal/` 请求首页与静态资源 2. 断开外网 | 返回 200 且资源可加载；无外网/CDN 依赖；资源在子路径下正常解析 | `server.TestStaticAssetsAndTraversal`（离线 vendor、无外链、路径逃逸）+ `ffos-app dev` 冒烟（通过） |
 | TC-SSH-003 | REQ-002 | 测试 SSH 服务器（密码认证）运行 | 1. 发送 `connect`（local，密码认证）2. 输入命令 3. resize 4. 断开 | 收到 `ready`；终端输入输出正确；resize 生效；断开后会话与 goroutine 清理 | `server.TestPasswordConnectTOFUResizeDisconnect`（密码认证、输入回显、resize、断开清理）+ `TestRemoteMode`（通过） |
 | TC-SSH-004 | REQ-002 | 测试 SSH 服务器（公钥认证）运行 | 1. 使用私钥（含/不含 passphrase）发送 `connect` 2. 校验认证结果 | 正确私钥认证成功；错误私钥/口令返回 `SSH_AUTH_FAILED`，不泄露密钥内容 | `server.TestPrivateKeyAuth`（明文/带 passphrase 私钥、错误口令/未授权密钥返回 SSH_AUTH_FAILED、无密钥泄露）（通过） |

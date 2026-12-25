@@ -177,7 +177,7 @@ manifest 关键字段（已实现）：
 
 - 后端：Go 标准库、`github.com/gorilla/websocket`、`golang.org/x/crypto/ssh`（仓库 `go.mod` 已有相关依赖；实现时确认版本与静态编译）。
 - 前端：xterm.js 及 fit 插件（静态资源随应用包本地打包，离线可用，不引用 CDN）。
-- 构建/打包：在 `apps/ssh-terminal/` 内执行 `make build` 编译 `bin/ssh-terminal`、`make test` 运行独立模块测试、`make pack`（调用自带 `scripts/pack-app.sh` 或 `ffos-app pack`）生成 `.opkg`；不依赖 ffos 根 module 或 `internal/*`。
+- 构建/打包：在 `apps/ssh-terminal/` 内执行 `make build` 编译 `bin/ssh-terminal`、`make test` 运行独立模块测试、`make pack`（调用自带 `scripts/pack-app.sh` 或 `ffos-app pack`）生成 `.opkg`；打包只含运行时白名单（`manifest.json`、`app-key.json`（若存在）、`icon.svg`、`ui/`、`bin/ssh-terminal`），`server/` 源码、`go.mod`/`go.sum`、`Makefile`、`scripts/`、`README.md` 与 `ui/app_test.mjs` 等测试脚本不入包；不依赖 ffos 根 module 或 `internal/*`。
 - 运行环境：ffos 第一版应用运行时（Ubuntu 22.04/24.04，root + systemd）；目标 SSH 服务可网络可达。
 
 ## 测试要点（已实现）

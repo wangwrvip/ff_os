@@ -42,7 +42,7 @@
 
 ## 实施结果（2026-12-22）
 
-- **M1 完成**：`internal/appdev` 实现 `ValidateDir`（复用 `apps.ParseManifest`、检查 icon/ui/index/service 可执行与符号链接逃逸）与 `Pack`（tar.gz、manifest 在根、排除 `.git`/`node_modules`/`dist`/`.ffos-dev`/`*.opkg`、跳过输出与临时包、拒绝未构建占位脚本、拒绝非常规文件、原子重命名）。
+- **M1 完成**：`internal/appdev` 实现 `ValidateDir`（复用 `apps.ParseManifest`、检查 icon/ui/index/service 可执行与符号链接逃逸）与 `Pack`（tar.gz、manifest 在根、运行时白名单 `manifest.json`/`icon`/`ui/`/服务可执行/可选 `app-key.json`、白名单内排除 `.git`/`node_modules`/`dist`/`.ffos-dev`/`*.opkg`、跳过输出与临时包、拒绝未构建占位脚本、拒绝非常规文件、原子重命名）；2026-12-25 按用户要求把打包规则收紧为白名单。
 - **M2 完成**：`InitProject` 支持 service/static；`app-template/` 为独立 Go module（仅标准库），含 manifest/icon/ui/server/Makefile/scripts/pack-app.sh/README，不引用 `ffos/internal`；`bin/server` 初始为可执行占位脚本并在 `make build` 后覆盖。
 - **M3 完成**：`NewDev`/`RunDev` 支持静态托管（SPA 回退、路径/符号链接逃逸拒绝）与服务应用（注入 `FFOS_APP_*`、unix/tcp 上游、路径前缀重写、头清洗/注入、WebSocket、502 JSON、退出清理子进程与运行目录）。
 - **M4 完成**：`cmd/ffos-app` 子命令 `version/init/validate/pack/dev`；根 Makefile 增加 `ffos-app` 目标（`build/ffos-app`）；新增 `docs/app-dev/independent-project.md` 并在 `guide.md` 链接；模板 README 可独立阅读。

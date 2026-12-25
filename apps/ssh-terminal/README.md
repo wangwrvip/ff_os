@@ -52,7 +52,8 @@ make ffos-app
 ../../build/ffos-app pack . dist/com.example.ssh-terminal.opkg
 ```
 
-打包产物 `.opkg` 为 tar.gz：包根 `manifest.json` + `app-key.json`（若已签发）+ `icon.svg` + `ui/` + `bin/ssh-terminal`，
+打包产物 `.opkg` 为 tar.gz：包根只含运行时白名单 `manifest.json` + `app-key.json`（若已签发）+ `icon.svg` + `ui/` + `bin/ssh-terminal`；
+`server/` 源码、`go.mod`/`go.sum`、`Makefile`、`scripts/`、`README.md` 等不会进入包内（`ui/` 内的 `app_test.mjs` 等测试脚本也会被排除），
 可上传到 ffos 应用中心安装（默认仅管理员可见，管理员可在应用中心授权普通用户）。
 
 ## 应用授权 key（安装必需）
