@@ -1,0 +1,16 @@
+date: 2026-12-26 (permissions bound into app-key signature)
+=== gofmt ===
+gofmt-exit=0
+=== go vet ===
+vet-ok
+=== go test ===
+ok  	ffos/internal/apps	0.526s
+ok  	ffos/internal/httpapi	3.940s
+ok  	ffos/internal/appdev	1.175s
+ok  	ffos/cmd/ffos-app	0.019s
+ok  	ffos/internal/config	0.004s
+=== pack_app_test ===
+已生成应用包：/tmp/tmp.08hRUf2Qp9/static.opkg
+pack_app_test: PASS
+=== doc_lint ===
+汇总：0 error，0 warning，0 条被基线抑制

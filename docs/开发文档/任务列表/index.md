@@ -3,7 +3,7 @@
 | 属性 | 值 |
 | --- | --- |
 | 当前版本 | 未定 |
-| 更新日期 | 2026-12-24 |
+| 更新日期 | 2026-12-26 |
 
 ## 命名与证据目录
 
@@ -35,6 +35,7 @@
 | TASK-007 | Kconfig 与 make menuconfig 构建配置 | 需求分析/REQ-007-kconfig-menuconfig.md | 详细设计/app-build/README.md | 详细设计/测试设计/用例/app-build.md | — | app-build | 已完成（真实终端中操作菜单待人工验收） | full | [任务列表/plans/TASK-007.md](plans/TASK-007.md) |
 | TASK-006 | 内部应用清单与可配置裁剪编译 | 需求分析/REQ-006-internal-app-build.md | 详细设计/app-build/README.md | 详细设计/测试设计/用例/app-build.md | — | app-build | 已完成 | full | [任务列表/plans/TASK-006.md](plans/TASK-006.md) |
 | TASK-008 | 资源管理器整合状态监控并移除状态监控应用 | 需求分析/REQ-008-resource-manager-consolidate-metrics.md | 详细设计/resource-manager/README.md | 详细设计/测试设计/用例/resource-manager.md | — | resource-manager | 已完成（真机验收待环境） | full | [任务列表/plans/TASK-008.md](plans/TASK-008.md) |
+| TASK-009 | app-key 签名原文纳入应用权限 | 需求分析/REQ-004-app-key.md | 详细设计/app-auth/README.md | 详细设计/测试设计/用例/app-auth.md | — | app-auth | 已完成 | tweak | [任务列表/plans/TASK-009.md](plans/TASK-009.md) |
 
 关联列写相对文档根的纯文本路径；没有的写 `—`。若用 Markdown 链接，链接按本文件所在目录解析，用 `../` 指回文档根。纯重构 / 杂务的需求列写 `—`。
 
@@ -50,6 +51,7 @@
 | TASK-007 | Kconfig 与 make menuconfig 构建配置 | 已完成（真实终端中操作菜单待人工验收） | [任务列表/plans/TASK-007.md](plans/TASK-007.md) |
 | TASK-006 | 内部应用清单与可配置裁剪编译 | 已完成 | [任务列表/plans/TASK-006.md](plans/TASK-006.md) |
 | TASK-008 | 资源管理器整合状态监控并移除状态监控应用 | 已完成（真机验收待环境） | [任务列表/plans/TASK-008.md](plans/TASK-008.md) |
+| TASK-009 | app-key 签名原文纳入应用权限 | 已完成 | [任务列表/plans/TASK-009.md](plans/TASK-009.md) |
 
 ### 按模块
 
@@ -63,6 +65,7 @@
 | resource-manager | TASK-008 | 资源管理器整合状态监控并移除状态监控应用 | 已完成（真机验收待环境） |
 | app-build | TASK-007 | Kconfig 与 make menuconfig 构建配置 | 已完成（真实终端中操作菜单待人工验收） |
 | app-build | TASK-006 | 内部应用清单与可配置裁剪编译 | 已完成 |
+| app-auth | TASK-009 | app-key 签名原文纳入应用权限 | 已完成 |
 
 ### 按阶段
 
@@ -76,3 +79,4 @@
 | 实现 | TASK-008 | 资源管理器整合状态监控并移除状态监控应用 | 已完成（真机验收待环境） |
 | 实现 | TASK-007 | Kconfig 与 make menuconfig 构建配置 | 已完成（真实终端中操作菜单待人工验收） |
 | 实现 | TASK-006 | 内部应用清单与可配置裁剪编译 | 已完成 |
+| 实现 | TASK-009 | app-key 签名原文纳入应用权限 | 已完成 |
