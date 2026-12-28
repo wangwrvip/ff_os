@@ -338,6 +338,9 @@ func TestCLISignByIDNameAndList(t *testing.T) {
 	if err := apps.VerifyAppKey(key, apps.Manifest{ID: "com.example.direct", Name: "直签应用"}, pubKey); err != nil {
 		t.Fatalf("VerifyAppKey: %v", err)
 	}
+	if key.SchemaVersion != apps.AppKeySchemaVersionV2 || len(key.Permissions) != 0 || key.Permissions == nil {
+		t.Errorf("direct sign key = %+v, want v2 with empty permissions", key)
+	}
 	list := readAppKeyList(t, listPath)
 	if list.SchemaVersion != 1 || len(list.Apps) != 1 {
 		t.Fatalf("list = %+v", list)
@@ -345,7 +348,7 @@ func TestCLISignByIDNameAndList(t *testing.T) {
 	entry := list.Apps[0]
 	absOut, _ := filepath.Abs(outPath)
 	if entry.AppID != key.AppID || entry.AppName != key.AppName || entry.Alg != apps.AppKeyAlgEd25519 ||
-		entry.KeyFile != absOut || entry.Signature != key.Signature {
+		entry.KeyFile != absOut || entry.Signature != key.Signature || len(entry.Permissions) != 0 {
 		t.Errorf("list entry = %+v", entry)
 	}
 	if _, err := time.Parse(time.RFC3339, entry.AuthorizedAt); err != nil {
@@ -536,5 +539,119 @@ func TestCLISignOutDirectoryAutoCreate(t *testing.T) {
 	defaultList := readAppKeyList(t, filepath.Join(key2Dir, "app-key-list.json"))
 	if len(defaultList.Apps) != 1 || defaultList.Apps[0].AppID != "com.example.dir2" {
 		t.Errorf("default list = %+v", defaultList)
+	}
+}
+
+// TestCLISignWithPermissions 验证直签与 manifest 模式签发时 permissions 进入签名并记录到授权列表，
+// 以及非法权限、与 --manifest 混用、篡改 permissions 的拒绝路径。
+func TestCLISignWithPermissions(t *testing.T) {
+	base := t.TempDir()
+	privPath := filepath.Join(base, "platform.key")
+	pubPath := filepath.Join(base, "platform.pub")
+	var out, errOut bytes.Buffer
+	if code := run([]string{"keygen", "--private", privPath, "--public", pubPath}, &out, &errOut); code != 0 {
+		t.Fatalf("keygen exit=%d stderr=%s", code, errOut.String())
+	}
+	pubKey, err := apps.DecodeAppPublicKey(strings.TrimSpace(readFileString(t, pubPath)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	listPath := filepath.Join(base, "app-key-list.json")
+	keyOut := filepath.Join(base, "root-app-key.json")
+	out.Reset()
+	errOut.Reset()
+	code := run([]string{
+		"sign", "--key", privPath,
+		"--id", "com.example.rootapp", "--name", "Root App",
+		"--permissions", "root,docker", "--out", keyOut, "--list", listPath,
+	}, &out, &errOut)
+	if code != 0 {
+		t.Fatalf("sign with permissions exit=%d stderr=%s", code, errOut.String())
+	}
+	if !strings.Contains(out.String(), "permissions=docker,root") {
+		t.Errorf("sign stdout should print normalized permissions: %q", out.String())
+	}
+	key, err := apps.ParseAppKey([]byte(readFileString(t, keyOut)))
+	if err != nil {
+		t.Fatalf("ParseAppKey: %v", err)
+	}
+	if key.SchemaVersion != apps.AppKeySchemaVersionV2 || len(key.Permissions) != 2 ||
+		key.Permissions[0] != apps.PermissionDocker || key.Permissions[1] != apps.PermissionRoot {
+		t.Fatalf("signed key = %+v, want v2 sorted [docker root]", key)
+	}
+	// 验签时 manifest 权限顺序无关，且声明与 key 不一致（缺少 root）时必须失败。
+	manifest := apps.Manifest{
+		SchemaVersion: 2, ID: "com.example.rootapp", Name: "Root App",
+		Service:     &apps.Service{Command: []string{"bin/app"}, Upstream: apps.Upstream{Kind: "unix"}},
+		Permissions: []string{apps.PermissionRoot, apps.PermissionDocker},
+	}
+	if err := apps.VerifyAppKey(key, manifest, pubKey); err != nil {
+		t.Fatalf("VerifyAppKey with permissions: %v", err)
+	}
+	wrongManifest := manifest
+	wrongManifest.Permissions = []string{apps.PermissionDocker}
+	if err := apps.VerifyAppKey(key, wrongManifest, pubKey); err == nil {
+		t.Errorf("key with extra permission must be rejected for manifest without it")
+	}
+	// 授权列表记录 permissions。
+	list := readAppKeyList(t, listPath)
+	if len(list.Apps) != 1 || len(list.Apps[0].Permissions) != 2 {
+		t.Fatalf("list permissions = %+v", list)
+	}
+	// 篡改 key 中的 permissions 后即使保留原签名也必须验签失败。
+	tampered := key
+	tampered.Permissions = []string{apps.PermissionDocker, apps.PermissionRoot, apps.PermissionRoot}
+	if err := apps.VerifyAppKey(tampered, manifest, pubKey); err == nil {
+		t.Errorf("tampered duplicated permissions must be rejected")
+	}
+
+	// manifest 模式：permissions 从 manifest 读取并写入 key。
+	appDir := filepath.Join(base, "root-manifest")
+	if code := run([]string{"init", appDir, "--id", "com.example.mroot", "--name", "M Root", "--kind", "service"}, &out, &errOut); code != 0 {
+		t.Fatalf("init exit=%d stderr=%s", code, errOut.String())
+	}
+	manifestPath := filepath.Join(appDir, "manifest.json")
+	manifestData, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated := strings.Replace(string(manifestData), `"schemaVersion": 1,`, `"schemaVersion": 2,`, 1)
+	updated = strings.Replace(updated, `"service": {`, `"permissions": ["root"],
+  "service": {`, 1)
+	if err := os.WriteFile(manifestPath, []byte(updated), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mOut := filepath.Join(base, "m-root-key.json")
+	out.Reset()
+	errOut.Reset()
+	if code := run([]string{"sign", "--key", privPath, "--manifest", manifestPath, "--out", mOut, "--list", listPath}, &out, &errOut); code != 0 {
+		t.Fatalf("sign manifest root exit=%d stderr=%s", code, errOut.String())
+	}
+	mKey, err := apps.ParseAppKey([]byte(readFileString(t, mOut)))
+	if err != nil {
+		t.Fatalf("ParseAppKey manifest root: %v", err)
+	}
+	if len(mKey.Permissions) != 1 || mKey.Permissions[0] != apps.PermissionRoot {
+		t.Errorf("manifest-signed permissions = %v, want [root]", mKey.Permissions)
+	}
+
+	// 错误路径：非法权限、重复权限、与 --manifest 混用、v1 manifest 声明权限。
+	out.Reset()
+	errOut.Reset()
+	if code := run([]string{"sign", "--key", privPath, "--id", "com.example.badperm", "--name", "Bad", "--permissions", "netadmin", "--out", filepath.Join(base, "badperm.json"), "--list", listPath}, &out, &errOut); code != 1 {
+		t.Errorf("unknown permission exit=%d, want 1; stderr=%s", code, errOut.String())
+	}
+	if _, err := os.Stat(filepath.Join(base, "badperm.json")); !os.IsNotExist(err) {
+		t.Errorf("unknown permission should not create output file")
+	}
+	out.Reset()
+	errOut.Reset()
+	if code := run([]string{"sign", "--key", privPath, "--id", "com.example.dup", "--name", "Dup", "--permissions", "root,root", "--out", filepath.Join(base, "dup.json"), "--list", listPath}, &out, &errOut); code != 1 {
+		t.Errorf("duplicate permission exit=%d, want 1", code)
+	}
+	out.Reset()
+	errOut.Reset()
+	if code := run([]string{"sign", "--key", privPath, "--manifest", manifestPath, "--permissions", "root", "--out", filepath.Join(base, "mix.json"), "--list", listPath}, &out, &errOut); code != 2 {
+		t.Errorf("manifest with permissions exit=%d, want 2; stderr=%s", code, errOut.String())
 	}
 }

@@ -87,13 +87,14 @@ func TestInstallRejectsInvalidAppKey(t *testing.T) {
 		{name: "missing", key: ""},
 		{name: "malformed json", key: "{"},
 		{name: "wrong alg", key: testMutatedKeyJSON(t, staticManifestJSON, func(k *AppKey) { k.Alg = "rsa" })},
-		{name: "wrong schema", key: testMutatedKeyJSON(t, staticManifestJSON, func(k *AppKey) { k.SchemaVersion = 2 })},
+		{name: "wrong schema", key: testMutatedKeyJSON(t, staticManifestJSON, func(k *AppKey) { k.SchemaVersion = 3 })},
 		{name: "unknown field", key: strings.TrimSpace(testKeyJSONFor(t, staticManifestJSON))[:len(strings.TrimSpace(testKeyJSONFor(t, staticManifestJSON)))-1] + `,"extra":1}`},
 		{name: "bad signature", key: testMutatedKeyJSON(t, staticManifestJSON, func(k *AppKey) {
 			k.Signature = base64.StdEncoding.EncodeToString(make([]byte, 64))
 		})},
 		{name: "app id mismatch", key: testKeyJSONFor(t, strings.Replace(staticManifestJSON, `"com.example.static-hello"`, `"com.example.other"`, 1))},
 		{name: "app name mismatch", key: testKeyJSONFor(t, strings.Replace(staticManifestJSON, `"Static Hello"`, `"Other Name"`, 1))},
+		{name: "permissions tampered in key", key: testMutatedKeyJSON(t, staticManifestJSON, func(k *AppKey) { k.Permissions = []string{PermissionRoot} })},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -44,6 +44,8 @@ type appKeyListEntry struct {
 	AppID string `json:"appId"`
 	// AppName 是应用 manifest.name，与签发 key 的 appName 逐字节一致。
 	AppName string `json:"appName"`
+	// Permissions 是本次授权签名的权限列表（字典序，空列表表示无特权权限），与 app-key.json 的 permissions 一致。
+	Permissions []string `json:"permissions"`
 	// Alg 是签名算法，当前固定为 ed25519。
 	Alg string `json:"alg"`
 	// KeyFile 是本次生成的 app-key.json 输出文件的绝对路径，便于平台方查找交付物。
@@ -96,9 +98,15 @@ func prepareAppKeyListUpdate(listPath string, key apps.AppKey, keyFile string, n
 	default:
 		return nil, fmt.Errorf("读取授权列表失败: %w", err)
 	}
+	// 列表记录中的权限顺序固定为签发时归一化后的顺序（空列表写成 []，不省略字段）。
+	perms := key.Permissions
+	if perms == nil {
+		perms = []string{}
+	}
 	entry := appKeyListEntry{
 		AppID:        key.AppID,
 		AppName:      key.AppName,
+		Permissions:  perms,
 		Alg:          key.Alg,
 		KeyFile:      keyFile,
 		AuthorizedAt: now.UTC().Format(time.RFC3339),

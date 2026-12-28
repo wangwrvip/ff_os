@@ -127,3 +127,32 @@ func TestInstallWithoutPublicKey(t *testing.T) {
 		t.Errorf("apps count=%d err=%v, want 0", count, err)
 	}
 }
+
+// TestInstallRejectsPermissionEscalation 验证授权 key 绑定权限：用无权限 key 上传声明
+// permissions: ["root"] 的 manifest（同 id/name 篡改 manifest）必须返回 403 APP_KEY_INVALID，
+// 且不创建安装目录/DB 记录。
+func TestInstallRejectsPermissionEscalation(t *testing.T) {
+	env, _ := newAppsEnv(t)
+	adminCookie, adminCSRF := env.setupAdmin()
+	// 无权限 manifest 的合法 key（用与 handlerRootManifest 相同的 id/name，但签名时无权限）。
+	noPermManifest := `{"schemaVersion":1,"id":"com.example.root-demo","name":"Root Demo","version":"1.0.0","icon":"icon.svg","entry":{"type":"iframe","path":"/"},"service":{"command":["bin/app","--socket","${FFOS_APP_SOCKET}"],"upstream":{"kind":"unix"}},"trust":"trusted"}`
+	noPermKey := testAppKeyJSONForManifest(t, noPermManifest)
+	files := map[string]string{"icon.svg": "<svg/>", "ui/index.html": "<h1>hi</h1>", "bin/app": "#!/bin/sh\n"}
+	// 用无权限 key 打包带 root 权限的 manifest：必须被权限比对与签名校验双重拒绝。
+	rec := env.uploadAppPackage(adminCookie, adminCSRF, buildAppPackageWithKey(t, handlerRootManifest, files, noPermKey))
+	if rec.Code != http.StatusForbidden || errorCode(t, rec) != "APP_KEY_INVALID" {
+		t.Fatalf("permission escalation install status=%d body=%s, want 403 APP_KEY_INVALID", rec.Code, rec.Body.String())
+	}
+	if _, err := os.Stat(filepath.Join(env.dir, "opt-apps", "com.example.root-demo")); !os.IsNotExist(err) {
+		t.Errorf("rejected root install dir exists: err=%v", err)
+	}
+	// 篡改 key 中 permissions 字段为 ["root"] 但保留原无权限签名：签名校验失败。
+	tampered := strings.Replace(noPermKey, `"permissions":[]`, `"permissions":["root"]`, 1)
+	if tampered == noPermKey {
+		t.Fatalf("test setup: key JSON missing permissions field: %s", noPermKey)
+	}
+	rec = env.uploadAppPackage(adminCookie, adminCSRF, buildAppPackageWithKey(t, handlerRootManifest, files, tampered))
+	if rec.Code != http.StatusForbidden || errorCode(t, rec) != "APP_KEY_INVALID" {
+		t.Fatalf("tampered permission key status=%d body=%s, want 403 APP_KEY_INVALID", rec.Code, rec.Body.String())
+	}
+}

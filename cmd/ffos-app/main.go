@@ -34,7 +34,7 @@ const usageText = `用法：
   ffos-app pack <app-dir> <output.opkg>
   ffos-app dev <app-dir> [--listen 127.0.0.1:18090] [--user dev] [--role admin] [--no-browser]
   ffos-app keygen --private <platform.key> --public <platform.pub>
-  ffos-app sign --key <platform.key> --id <app-id> --name <display-name> [--out app-key.json] [--list app-key-list.json]
+  ffos-app sign --key <platform.key> --id <app-id> --name <display-name> [--permissions root,docker] [--out app-key.json] [--list app-key-list.json]
   ffos-app sign --key <platform.key> --manifest <manifest.json> [--out app-key.json] [--list app-key-list.json]
 `
 
@@ -333,6 +333,7 @@ func runSign(args []string, stdout, stderr io.Writer) int {
 	manifestPath := fs.String("manifest", "", "应用 manifest.json 路径（与 --id/--name 二选一）")
 	appID := fs.String("id", "", "应用 manifest.id（直接填写，无需应用目录）")
 	appName := fs.String("name", "", "应用 manifest.name（逐字节绑定，无需应用目录）")
+	permissionsArg := fs.String("permissions", "", "直签模式授权的权限列表（逗号分隔，如 root,docker；空表示无特权权限）")
 	outPath := fs.String("out", defaultAppKeyOutFileName, "授权 key 输出目录（生成 <out>/<appId>/app-key.json，自动建目录；以 .json 结尾时按文件路径；默认当前目录 app-key.json）")
 	listPath := fs.String("list", "", "授权记录列表路径（默认平台私钥同目录 app-key-list.json）")
 	if err := parseInterspersed(fs, args); err != nil {
@@ -358,6 +359,11 @@ func runSign(args []string, stdout, stderr io.Writer) int {
 	directMode := *appID != "" || *appName != ""
 	if *manifestPath != "" && directMode {
 		fmt.Fprintln(stderr, "ffos-app sign: --manifest 与 --id/--name 不能同时使用")
+		return 2
+	}
+	if *manifestPath != "" && *permissionsArg != "" {
+		// manifest 模式已包含 permissions 字段，避免命令行覆盖导致签出的权限与 manifest 不一致。
+		fmt.Fprintln(stderr, "ffos-app sign: --manifest 模式从 manifest 读取 permissions，不能同时指定 --permissions")
 		return 2
 	}
 	if *manifestPath == "" {
@@ -398,8 +404,10 @@ func runSign(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 	} else {
-		// 直签模式只依赖 id/name，不读取任何应用目录或 manifest。
-		key, err = apps.SignAppKeyByIDName(priv, *appID, *appName)
+		// 直签模式只依赖 id/name/permissions，不读取任何应用目录或 manifest。
+		// 空权限列表表示不含任何特权权限（与 manifest 未声明 permissions 等价）。
+		permissions := parsePermissionList(*permissionsArg)
+		key, err = apps.SignAppKeyByIDName(priv, *appID, *appName, permissions)
 		if err != nil {
 			fmt.Fprintf(stderr, "ffos-app sign: 签发失败: %v\n", err)
 			return 1
@@ -450,9 +458,36 @@ func runSign(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "ffos-app sign: 写入授权列表失败: %v\n", err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "已生成授权 key：%s（appId=%s, appName=%s）\n", outFile, key.AppID, key.AppName)
+	fmt.Fprintf(stdout, "已生成授权 key：%s（appId=%s, appName=%s, permissions=%s）\n", outFile, key.AppID, key.AppName, formatPermissionList(key.Permissions))
 	fmt.Fprintf(stdout, "已记录授权列表：%s\n", list)
 	return 0
+}
+
+// parsePermissionList 解析命令行 --permissions 参数（逗号分隔，允许前后空白与空项）。
+// 参数 raw 为原始参数串；空串返回 nil（无特权权限）；返回去空白后的权限字符串列表（允许重复，由签发函数校验拒绝）。
+func parsePermissionList(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		out = append(out, part)
+	}
+	return out
+}
+
+// formatPermissionList 把权限列表格式化为 stdout 摘要文本（空列表显示 "-"）。
+func formatPermissionList(perms []string) string {
+	if len(perms) == 0 {
+		return "-"
+	}
+	return strings.Join(perms, ",")
 }
 
 // writeFileAtomic 将数据写入目标路径：先在同目录创建临时文件并设置权限，再 rename 覆盖。

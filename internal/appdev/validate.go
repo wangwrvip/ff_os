@@ -35,7 +35,7 @@ func (r *ValidateResult) addError(format string, args ...any) {
 //   - 服务应用 service.command[0] 必须指向包内存在且可执行的常规文件；
 //   - manifest 中 service.command 不得借助符号链接逃出应用目录；
 //   - 若根目录存在 app-key.json，则必须是常规文件（不跟随符号链接），
-//     且可被 apps.ParseAppKey 解析、appId/appName 与 manifest 一致；缺失不报错，
+//     且可被 apps.ParseAppKey 解析、appId/appName/permissions 与 manifest 一致；缺失不报错，
 //     离线 dev 不依赖平台公钥验签。
 //
 // 参数 dir 为应用目录路径。返回校验结果，调用方根据 Errors 是否为空决定退出码。
@@ -126,6 +126,11 @@ func checkOptionalAppKey(root string, manifest apps.Manifest, res *ValidateResul
 	}
 	if key.AppName != manifest.Name {
 		res.addError("app-key.json: appName %q does not match manifest name %q", key.AppName, manifest.Name)
+	}
+	// 权限列表必须与 manifest 一致（v1 旧 key 的权限集合为空，仅匹配无权限 manifest）。
+	// 这里只做集合比较（不验签，validate 不持有平台公钥），并输出可读说明。
+	if err := apps.CheckAppKeyPermissions(key, manifest); err != nil {
+		res.addError("app-key.json: permissions %v do not match manifest permissions %v", key.Permissions, manifest.Permissions)
 	}
 }
 

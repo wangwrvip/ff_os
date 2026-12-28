@@ -727,6 +727,51 @@ func TestValidateDirAppKey(t *testing.T) {
 			t.Errorf("%s: errors = %v, want contains %q", tc.name, res.Errors, tc.wantSub)
 		}
 	}
+	// permissions 与 manifest 不一致：无权限 key 用于带 root 权限的 manifest 必须报错；
+	// 带 root 权限 key 用于无权限 manifest 或权限集合不同的 manifest 同样报错。
+	rootManifestJSON := strings.Replace(testRootServiceManifest, `"permissions":["root"],`, `"permissions":["root"],`, 1)
+	rootDir := filepath.Join(base, "root-perm-mismatch")
+	writeAppFiles(t, rootDir, rootManifestJSON, map[string]string{
+		"icon.svg": "<svg/>", "ui/index.html": "<h1>hi</h1>", "bin/server": "#!/bin/sh\n",
+	})
+	if err := os.WriteFile(filepath.Join(rootDir, "app-key.json"), validKey, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if res := ValidateDir(rootDir); len(res.Errors) == 0 || !strings.Contains(strings.Join(res.Errors, ";"), "permissions") {
+		t.Errorf("no-permission key for root manifest errors = %v, want permissions mismatch", res.Errors)
+	}
+	rootManifest, err := apps.ParseManifest([]byte(rootManifestJSON))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootKey, err := apps.SignAppKey(priv, rootManifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootKeyData, err := json.Marshal(rootKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootDirOK := filepath.Join(base, "root-perm-ok")
+	writeAppFiles(t, rootDirOK, rootManifestJSON, map[string]string{
+		"icon.svg": "<svg/>", "ui/index.html": "<h1>hi</h1>", "bin/server": "#!/bin/sh\n",
+	})
+	if err := os.WriteFile(filepath.Join(rootDirOK, "app-key.json"), rootKeyData, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if res := ValidateDir(rootDirOK); len(res.Errors) != 0 {
+		t.Errorf("matching root permission key errors = %v", res.Errors)
+	}
+	rootKeyInPlainDir := filepath.Join(base, "root-key-plain-manifest")
+	writeAppFiles(t, rootKeyInPlainDir, testServiceManifest, map[string]string{
+		"icon.svg": "<svg/>", "ui/index.html": "<h1>hi</h1>", "bin/server": "#!/bin/sh\n",
+	})
+	if err := os.WriteFile(filepath.Join(rootKeyInPlainDir, "app-key.json"), rootKeyData, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if res := ValidateDir(rootKeyInPlainDir); len(res.Errors) == 0 || !strings.Contains(strings.Join(res.Errors, ";"), "permissions") {
+		t.Errorf("root key for plain manifest errors = %v, want permissions mismatch", res.Errors)
+	}
 	// 非法 JSON 与超限文件。
 	if res := ValidateDir(newDir("broken", []byte("{"), false)); len(res.Errors) == 0 || !strings.Contains(strings.Join(res.Errors, ";"), "app-key.json") {
 		t.Errorf("broken app-key errors = %v", res.Errors)

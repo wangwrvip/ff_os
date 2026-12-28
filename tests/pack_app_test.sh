@@ -53,9 +53,10 @@ with tarfile.open(sys.argv[1], 'r:gz') as tf:
     key = json.load(tf.extractfile('app-key.json'))
 assert manifest['id'] == sys.argv[2], manifest
 assert manifest['name'] == sys.argv[3], manifest
-assert key['schemaVersion'] == 1 and key['alg'] == 'ed25519', key
+assert key['schemaVersion'] == 2 and key['alg'] == 'ed25519', key
 assert key['appId'] == manifest['id'], key
 assert key['appName'] == manifest['name'], key
+assert key.get('permissions', []) == manifest.get('permissions', []), (key, manifest)
 assert len(base64.b64decode(key['signature'])) == 64, key
 PY
 }
@@ -133,6 +134,7 @@ assert set(apps) == {'com.example.app', 'com.example.ssh-terminal'}, apps
 for app_id, app_name in [('com.example.app', 'Example App'), ('com.example.ssh-terminal', 'SSH 终端')]:
     a = apps[app_id]
     assert a['appName'] == app_name and a['alg'] == 'ed25519', a
+    assert a.get('permissions', [ ]) == [], a
     assert a['keyFile'].endswith('app-key.json'), a
     assert a['authorizedAt'], a
     assert len(base64.b64decode(a['signature'])) == 64, a
