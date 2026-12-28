@@ -131,6 +131,10 @@ ffos-app sign --key <platform.key> --manifest <manifest.json> [--out <dir|file.j
 
 生成的包与 `scripts/pack-app.sh` 兼容，可被 ffos `apps.ExtractPackage` 解压校验。
 
+> `ffos-app pack` 的白名单固定为基础运行时文件，不含应用自定义的额外运行时（例如 `bin/frpc`、
+> `bin/tailscaled`、资源目录等）。需要随包分发额外文件的应用应在自己的 `scripts/pack-app.sh` 中
+> 扩展白名单并用 `make pack` 打包；`ffos-app validate` 仍可用于校验 manifest 与目录。
+
 ### 4.3 dev 本地开发代理
 
 `ffos-app dev <app-dir>` 在本机模拟 ffos 统一网关，**仅用于本地调试**：

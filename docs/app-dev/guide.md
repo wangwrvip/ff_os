@@ -268,6 +268,10 @@ scripts/pack-app.sh examples/apps/service-demo build/service-demo.opkg
 `manifest.service.command[0]`，以及工程根存在时平台方签发的 `app-key.json`（正式安装前需先按 2.1 节
 申请并放入）。源码、文档、工具、测试、构建脚本与本地文件不会进入 `.opkg`。失败退出码非 0。
 
+> 基础白名单不包含随包分发的额外运行时文件（如其他子进程二进制 `bin/frpc`、`bin/tailscaled` 或资源目录）。
+> 这类应用应在自己的 `scripts/pack-app.sh` 中扩展白名单并以本应用脚本（`make pack`）打包；平台
+> `ffos-app pack` 只打基础白名单，不识别应用级扩展文件。
+
 ### 6.2 安装
 
 管理员登录桌面 → 打开“应用中心” → 点击“安装应用（.opkg）”选择包上传。安装时校验 manifest、安全解压（拒绝路径穿越/链接/设备文件/超限）、校验 `app-key.json` 授权签名与 `id/name` 绑定、检查 id 唯一性，然后才创建安装目录、专用用户与数据目录、写 systemd 单元并启动（服务应用）。授权校验失败返回 403，不产生任何安装副作用。普通用户默认不可见，管理员在应用中心编辑“允许用户”（用户 ID 逗号分隔）授权。
