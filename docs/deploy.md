@@ -141,7 +141,7 @@ curl -sS http://127.0.0.1:8080/api/v1/setup/status
 
 ## 5.1 应用安装授权公钥（app_public_key）
 
-ffos 使用 Ed25519 离线验签控制应用安装准入：平台方离线保管私钥，ffos 只内置公钥；应用包根必须带有与 `manifest.id + manifest.name` 绑定的 `app-key.json`。
+ffos 使用 Ed25519 离线验签控制应用安装准入：平台方离线保管私钥，ffos 只内置公钥；应用包根必须带有与 `manifest.id + manifest.name + manifest.permissions` 绑定的 `app-key.json`（新签发的 key 为 `schemaVersion: 2`，权限纳入签名原文；历史 `schemaVersion: 1` key 仅对无权限 manifest 兼容有效）。
 
 1. 在平台方离线机器生成平台密钥对（只需一次，使用与目标架构匹配的 `ffos-app`）：
 
@@ -152,21 +152,21 @@ ffos 使用 Ed25519 离线验签控制应用安装准入：平台方离线保管
    - `ffos-platform.key` 为 PKCS#8 PEM 私钥（0600），必须离线备份保管，**不得**提交 git、放进应用工程或发给开发者；
    - 命令输出的 `app_public_key = "..."` 行可直接追加到 ffos 的 `/etc/ffos/config.toml`，然后重启 ffos；
    - 命令拒绝覆盖已存在的同名密钥文件；`ffos-platform.pub` 的内容即标准 Base64 公钥字符串。
-2. 开发者提交应用 `manifest.json` 的 `id` 与 `name` 申请授权；平台方直接填 id/name，一条命令签发并交付 `app-key.json`（无需应用目录或 manifest 文件）：
+2. 开发者提交应用 `manifest.json` 的 `id`、`name` 与 `permissions` 申请授权；平台方直接填 id/name/permissions，一条命令签发并交付 `app-key.json`（无需应用目录或 manifest 文件）：
 
    ```bash
    build/ffos-app sign --key /root/ffos-platform.key \
-     --id <manifest.id> --name "<manifest.name>" --out /root/ffos-platform
+     --id <manifest.id> --name "<manifest.name>" --permissions root --out /root/ffos-platform
    ```
 
-   `--out` 传目录时输出到 `<目录>/<appId>/app-key.json`（如 `/root/ffos-platform/<manifest.id>/app-key.json`），目录不存在会自动递归创建；`--out` 以 `.json` 结尾时按具体文件路径处理（兼容旧命令），省略时默认当前目录 `app-key.json`。命令同时把公开授权记录追加/更新到平台授权列表 `app-key-list.json`（默认在平台私钥同目录，可用 `--list` 指定；记录 `appId/appName/alg/keyFile/authorizedAt/signature`，同一 `appId+appName` 原地更新）；`--manifest <manifest.json>` 模式仍兼容。
+   `--out` 传目录时输出到 `<目录>/<appId>/app-key.json`（如 `/root/ffos-platform/<manifest.id>/app-key.json`），目录不存在会自动递归创建；`--out` 以 `.json` 结尾时按具体文件路径处理（兼容旧命令），省略时默认当前目录 `app-key.json`。`--permissions` 为逗号分隔的授权权限列表（空表示无特权权限）；命令同时把公开授权记录追加/更新到平台授权列表 `app-key-list.json`（默认在平台私钥同目录，可用 `--list` 指定；记录 `appId/appName/permissions/alg/keyFile/authorizedAt/signature`，同一 `appId+appName` 原地更新）；`--manifest <manifest.json>` 模式仍兼容（从 manifest 读取 `permissions`）。
 
 3. 开发者将 `app-key.json` 放在应用工程根目录后打包（`scripts/pack-app.sh`、`ffos-app pack` 或 `make pack` 会原样打入 `.opkg` 包根）；管理员上传安装时 ffos 离线验签。
 
 规则与故障排查：
 
-- 同一 `id/name` 的 `version` 升级沿用原 key；修改 `id` 或 `name` 需重新申请签发。
-- 未携带/损坏/签名错误/绑定不匹配的 key 返回 403 `APP_KEY_INVALID`，不创建安装目录、专用用户、unit 或数据库记录。
+- 同一 `id/name/permissions` 的 `version` 升级沿用原 key；修改 `id`、`name` 或 `permissions` 需重新申请签发。
+- 未携带/损坏/签名错误/`id`/`name`/`permissions` 绑定不匹配（含在无权限 key 下篡改 manifest 增加 `permissions`，或用旧 v1 key 安装声明权限的应用）返回 403 `APP_KEY_INVALID`，不创建安装目录、专用用户、unit 或数据库记录。
 - 未配置 `app_public_key` 时 ffos 仍可启动，但安装返回 403 `APP_KEY_UNCONFIGURED`；检查 `/etc/ffos/config.toml` 是否写入了 `keygen` 输出的配置行并已重启。
 - 启用授权前已安装的应用不被追溯，可继续列出/运行；卸载后重装或新设备安装必须携带有效 `app-key.json`。
 - 授权只防未申请应用被安装，不对应用包内容做防篡改签名。

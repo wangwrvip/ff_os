@@ -26,7 +26,7 @@ ffos 是运行在 Linux（第一版以 Ubuntu 22.04/24.04 LTS 为目标）上的
 
 Docker 能力扩展（与桌面主体解耦，仅管理员可用）：
 
-- manifest v2（`schemaVersion: 2`）新增可选 `permissions` 字段，当前允许 `docker` 与 `root`；声明时必须同时提供 `service`，空数组视为未声明，重复或未知权限拒绝。`ValidateManifest` 负责校验；安装含 `docker` 权限的应用前检查宿主机存在 `docker` 组且 `/var/run/docker.sock` 存在且为 socket，失败返回 `409 APP_DOCKER_UNAVAILABLE` 且无安装副作用；systemd 单元追加 `After=... docker.service` 与 `SupplementaryGroups=docker`。安装含 `root` 权限的应用前打开 `/dev/net/tun` 并以 `TUNSETIFF`（`IFF_TUN|IFF_NO_PI`）验证当前进程可创建 TUN 设备，失败返回 `409 APP_ROOT_UNAVAILABLE` 且无安装副作用；systemd 单元不设置 `User=`（以 root 运行，可创建 TUN 设备、配置路由与 DNS），仍保留 `WorkingDirectory`、`Environment=FFOS_APP_*` 与 `Restart=on-failure`。
+- manifest v2（`schemaVersion: 2`）新增可选 `permissions` 字段，当前允许 `docker` 与 `root`；声明时必须同时提供 `service`，空数组视为未声明，重复或未知权限拒绝。`ValidateManifest` 负责校验；安装含 `docker` 权限的应用前检查宿主机存在 `docker` 组且 `/var/run/docker.sock` 存在且为 socket，失败返回 `409 APP_DOCKER_UNAVAILABLE` 且无安装副作用；systemd 单元追加 `After=... docker.service` 与 `SupplementaryGroups=docker`。安装含 `root` 权限的应用前打开 `/dev/net/tun` 并以 `TUNSETIFF`（`IFF_TUN|IFF_NO_PI`）验证当前进程可创建 TUN 设备，失败返回 `409 APP_ROOT_UNAVAILABLE` 且无安装副作用；且 `app-key.json` 授权签名绑定 `manifest.id + manifest.name + manifest.permissions`（`schemaVersion: 2`，旧 v1 key 仅兼容无权限应用），篡改 manifest 增加权限在安装时被拒；systemd 单元不设置 `User=`（以 root 运行，可创建 TUN 设备、配置路由与 DNS），仍保留 `WorkingDirectory`、`Environment=FFOS_APP_*` 与 `Restart=on-failure`。
 - 管理员 Docker 设置 API：`GET /api/v1/docker/settings`（`requireAdmin`）与 `PATCH /api/v1/docker/settings`（`requireAdmin` + `requireCSRF`）。读写 `/etc/docker/daemon.json` 白名单字段 `registry-mirrors`、`proxies`、`data-root`、`live-restore`，保留未知键；写入采用临时文件 + `fsync` + `chmod 0644` + 原子重命名，原文件存在时写 `.bak` 备份（缺失时不生成）；仅在语义有变化（镜像源顺序不同视为变化）时执行 `systemctl restart docker`；重启失败先恢复旧文件，再尽力执行 `systemctl start docker` 恢复服务：`Store.Patch` 内部 `ErrRestartFailed` 错误区分“已恢复旧配置并已启动 docker”与“已恢复旧配置但重新启动 docker 失败（同时含 restart/start 错误）”，HTTP 响应不泄露内部错误细节，统一返回 `500 DOCKER_RESTART_FAILED`（消息 `failed to restart docker`）；`Store.Patch` 用互斥锁串行化并发读-改-写与重启；错误码 `400 DOCKER_SETTINGS_INVALID`、`500 DOCKER_SETTINGS_READ_FAILED`、`500 DOCKER_SETTINGS_APPLY_FAILED`、`500 DOCKER_RESTART_FAILED`；成功修改记录审计 `docker.settings.update`（detail 只含被修改键名）。实现位于 `internal/dockerdaemon` 与 `internal/httpapi/docker_handlers.go`。
 
 ## 数据结构
@@ -47,7 +47,7 @@ SQLite 数据表（详见设计文档第 8 节）：
 - 文件浏览、上传（流式临时文件 + 原子重命名）、下载（Range）；
 - 设备信息读取、存储挂载/卸载、网络配置（仅 admin）；
 - 资源管理器：实时数据由前端 3 秒轮询 `/api/v1/resmon/summary` 按需采样；后台每 2 秒采样并写 1 分钟聚合历史，供 `/api/v1/resmon/history` 查询；
-- 应用包安装 → 校验 manifest → 解压 → 校验 `app-key.json` 授权（Ed25519 离线验签 + `id/name` 绑定，失败 403 且无副作用）→ 若声明 `docker` 权限则校验 `docker` 组与 `/var/run/docker.sock`，若声明 `root` 权限则打开 `/dev/net/tun` 并执行 `TUNSETIFF` 校验 → 创建专用用户与目录 → 生成 systemd 单元（docker 权限含 `SupplementaryGroups=docker`，root 权限不设置 `User=`）→ 启动 → 注册桌面入口；点击入口经 `/apps/<id>/` 网关加载；
+- 应用包安装 → 校验 manifest → 解压 → 校验 `app-key.json` 授权（Ed25519 离线验签 + `id/name/permissions` 绑定，失败 403 且无副作用）→ 若声明 `docker` 权限则校验 `docker` 组与 `/var/run/docker.sock`，若声明 `root` 权限则打开 `/dev/net/tun` 并执行 `TUNSETIFF` 校验 → 创建专用用户与目录 → 生成 systemd 单元（docker 权限含 `SupplementaryGroups=docker`，root 权限不设置 `User=`）→ 启动 → 注册桌面入口；点击入口经 `/apps/<id>/` 网关加载；
 - Docker 设置读写 → 管理员 `GET/PATCH /api/v1/docker/settings`（PATCH 带 CSRF）→ `dockerdaemon` 校验并原子写 `/etc/docker/daemon.json`（保留未知键）→ 有变化时 `systemctl restart docker`，失败回滚旧文件并尽力 `systemctl start docker` 恢复服务 → 写审计。
 
 详细流程与异常处理见设计文档第 6 节。
@@ -83,6 +83,7 @@ SQLite 数据表（详见设计文档第 8 节）：
 | 2026-12-23 | v0.7 | 新增 Docker 能力扩展说明：manifest v2 `permissions:["docker"]` 校验与安装前置检查、systemd `SupplementaryGroups=docker`、管理员 `GET/PATCH /api/v1/docker/settings`（daemon.json 白名单原子写、重启回滚与审计） |
 | 2026-12-23 | v0.8 | 最终审查修复：Daemon 重启失败回滚后尽力 `systemctl start docker` 恢复服务并在错误中区分恢复结果；`Store.Patch` 加互斥锁防并发丢失更新；开发指南更正 docker 权限注入机制、schemaVersion 说明，并补充 sandbox 原生对话框限制与 Unix socket 权限要求 |
 | 2026-12-25 | v0.9 | 新增 `root` 权限说明：`permissions: ["root"]` 校验、安装前置 `/dev/net/tun` 校验、systemd 单元不设置 `User=`、`409 APP_ROOT_UNAVAILABLE`、`ffos-app validate` 与开发指南同步 |
+| 2026-12-26 | v0.10 | `app-key.json` 权限绑定（`schemaVersion: 2`）：`permissions` 纳入签名原文，`ffos-app sign --permissions`/manifest 模式签发，安装与 `validate` 校验权限一致；历史 v1 key 仅兼容无权限应用 |
 | 2026-12-23 | v0.9 | TASK-006：内置应用改由清单 `internal/internalapps/apps.json` 定义，并支持用构建参数 `APPS` 裁剪。`httpapi` 按应用分组注册路由、按需构造服务；`serve` 按编译期选择启动后台组件，并自检与嵌入前端一致；系统设置与桌面按启用的应用隐藏依赖入口 |
 | 2026-12-23 | v0.10 | TASK-005：新增内置应用「资源管理器」——秒级实时资源视图与进程列表，按需采样，无后台任务 |
 

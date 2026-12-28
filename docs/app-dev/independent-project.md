@@ -98,11 +98,11 @@ ffos-app validate <app-dir>
 ffos-app pack <app-dir> <output.opkg>
 ffos-app dev <app-dir> [--listen 127.0.0.1:18090] [--user dev] [--role admin] [--no-browser]
 ffos-app keygen --private <platform.key> --public <platform.pub>
-ffos-app sign --key <platform.key> --id <app-id> --name <display-name> [--out <dir|file.json>] [--list app-key-list.json]
+ffos-app sign --key <platform.key> --id <app-id> --name <display-name> [--permissions root,docker] [--out <dir|file.json>] [--list app-key-list.json]
 ffos-app sign --key <platform.key> --manifest <manifest.json> [--out <dir|file.json>] [--list app-key-list.json]
 ```
 
-`keygen` 与 `sign` 供**平台方**离线生成平台 Ed25519 密钥对并签发应用授权 key，私钥不得提交仓库或交给开发者。`sign` 支持直接填 `--id/--name`（不需要应用目录）：`--out` 传目录时输出 `<目录>/<appId>/app-key.json` 并自动递归创建目录，不传时默认当前目录 `app-key.json`，以 `.json` 结尾时按具体文件路径兼容；同时把公开授权记录追加/更新到平台私钥同目录 `app-key-list.json`（`--list` 可覆盖）；`--manifest` 模式保持兼容。
+`keygen` 与 `sign` 供**平台方**离线生成平台 Ed25519 密钥对并签发应用授权 key，私钥不得提交仓库或交给开发者。`sign` 支持直接填 `--id/--name/--permissions`（不需要应用目录）：`--out` 传目录时输出 `<目录>/<appId>/app-key.json` 并自动递归创建目录，不传时默认当前目录 `app-key.json`，以 `.json` 结尾时按具体文件路径兼容；同时把公开授权记录追加/更新到平台私钥同目录 `app-key-list.json`（`--list` 可覆盖，记录含 `permissions`）；`--manifest` 模式保持兼容（从 manifest 读取 `permissions`，不能同时指定 `--permissions`）。
 
 ### 4.1 validate 校验规则
 
@@ -114,7 +114,7 @@ ffos-app sign --key <platform.key> --manifest <manifest.json> [--out <dir|file.j
 - 静态应用（无 `service`）必须存在 `ui/index.html`；
 - 服务应用 `service.command[0]` 必须是包内存在且具有执行权限的常规文件；
 - `service.command` 不得是绝对路径或包含 `..`；
-- 若根目录存在 `app-key.json`，校验其大小/格式（schemaVersion/alg/appId/appName/签名长度）及 `appId/appName` 与 manifest 一致；缺失不报错（`validate` 不持有平台公钥，不验签）。
+- 若根目录存在 `app-key.json`，校验其大小/格式（schemaVersion 1/2、alg/appId/appName/permissions/签名长度）及 `appId/appName/permissions` 与 manifest 一致；缺失不报错（`validate` 不持有平台公钥，不验签）。
 
 合法退出码 0；非法退出码 1，并在 stderr 输出可读错误。
 
@@ -164,7 +164,7 @@ ffos-app dev . --listen 127.0.0.1:18090 --user dev --role admin
 
 ## 4.4 应用授权 key 流程
 
-启用授权校验的 ffos 安装应用要求包根带平台方签发的 `app-key.json`（Ed25519 离线签名，绑定 `manifest.id + manifest.name`）：
+启用授权校验的 ffos 安装应用要求包根带平台方签发的 `app-key.json`（Ed25519 离线签名，绑定 `manifest.id + manifest.name + manifest.permissions`）：
 
 ```bash
 # 平台方（离线保管私钥）：首次初始化平台密钥对
@@ -172,7 +172,8 @@ ffos-app keygen --private /root/ffos-platform.key --public /root/ffos-platform.p
 # 将输出的 app_public_key = "..." 写入 ffos /etc/ffos/config.toml 并重启
 
 # 平台方：一条命令填 id/name 直签授权 key（无需应用目录）
-ffos-app sign --key /root/ffos-platform.key --id <manifest.id> --name "<manifest.name>" --out /root/ffos-platform
+ffos-app sign --key /root/ffos-platform.key --id <manifest.id> --name "<manifest.name>" --permissions root --out /root/ffos-platform
+# --permissions 逗号分隔的权限列表（空表示无特权权限）；与 manifest.permissions 必须一致
 # --out 传目录生成 /root/ffos-platform/<manifest.id>/app-key.json（目录自动创建）
 # 同时自动追加/更新 /root/ffos-platform/app-key-list.json 授权列表（--list 可覆盖）
 # 不传 --out 默认 ./app-key.json；以 .json 结尾按具体文件路径；--manifest 模式仍兼容
@@ -183,8 +184,8 @@ ffos-app pack <app-dir> <output.opkg>
 ```
 
 - 模板 `app-template/` 与 `apps/ssh-terminal/` 不预置 key；拿到 `app-key.json` 放到工程根目录后 `make pack`/`scripts/pack-app.sh` 自动打入包根。
-- 同一 `id/name` 的 `version` 升级复用原 key；修改 `id` 或 `name` 需重新申请。缺少/无效/不匹配返回 403 `APP_KEY_INVALID`；ffos 未配置公钥返回 403 `APP_KEY_UNCONFIGURED`。
-- `app-key.json` 是公开签名文件；平台私钥必须离线保管，禁止提交仓库。授权只防未申请应用安装，不防同 `id/name` 包内容篡改。
+- 同一 `id/name/permissions` 的 `version` 升级复用原 key；修改 `id`、`name` 或 `permissions` 需重新申请。缺少/无效/不匹配返回 403 `APP_KEY_INVALID`；ffos 未配置公钥返回 403 `APP_KEY_UNCONFIGURED`。新签发的 key 为 `schemaVersion: 2`（权限纳入签名原文）；历史 `schemaVersion: 1` key 仅对无权限 manifest 有效，manifest 声明权限时会被拒绝。
+- `app-key.json` 是公开签名文件；平台私钥必须离线保管，禁止提交仓库。授权只防未申请应用安装与权限篡改，不防同 `id/name/permissions` 包内容篡改。
 
 ## 5. 打包、安装与发布流程
 
@@ -209,7 +210,7 @@ make pack
 
 ## 6. 契约版本与兼容性
 
-- 当前契约支持 `schemaVersion: 1`（基础）与 `schemaVersion: 2`（允许 `permissions`，当前支持 `docker` 与 `root`）；`ffos-app` 的 `validate`/`pack` 与服务端使用同一校验规则。
+- 当前契约支持 `schemaVersion: 1`（基础）与 `schemaVersion: 2`（允许 `permissions`，当前支持 `docker` 与 `root`）；`app-key.json` 绑定 `id + name + permissions`（签发新 key 为 `schemaVersion: 2`）；`ffos-app` 的 `validate`/`pack` 与服务端使用同一校验规则。
 - 新增字段或命令需先升级 schema 版本并同步 CLI、服务端与 `manifest.schema.json`。
 - 服务应用只监听 `FFOS_APP_SOCKET` 或 `127.0.0.1:$FFOS_APP_PORT`，不得绑定公网地址。
 - 服务应用应把 `FFOS_APP_SOCKET` 的 Unix socket 权限收紧为 `0600`（仅属主可连接）；应用只信任网关注入的 `X-Ffos-*` 身份头，避免本机其他用户绕过网关伪造管理员身份。
@@ -226,7 +227,7 @@ make pack
 | `validate` 报 `service.command[0]` 不存在/不可执行 | 未构建或权限位丢失 | 执行 `make build`，确认 `bin/server` 为可执行文件 |
 | `validate` 报 `ui/index.html` 缺失 | 静态应用缺少入口页 | 增加 `ui/index.html` |
 | `pack` 报未构建占位脚本 | `bin/server` 仍是 init 生成的占位脚本 | 先 `make build` 再打包 |
-| 安装返回 403 `APP_KEY_INVALID` | 缺少 `app-key.json`，或格式/绑定/签名无效 | 向平台方申请签发，放到工程根后重新打包 |
+| 安装返回 403 `APP_KEY_INVALID` | 缺少 `app-key.json`，或格式/绑定/签名/权限不一致 | 向平台方申请签发（含所需 `--permissions`），放到工程根后重新打包 |
 | 安装返回 403 `APP_KEY_UNCONFIGURED` | ffos 未配置 `app_public_key` | 平台方用 `ffos-app keygen` 生成并配置公钥后重启 |
 | `validate` 报 `app-key.json` 绑定不一致 | `appId/appName` 与 manifest 不匹配或 key 文件损坏 | 确认 manifest 未被改名后重新申请签发 |
 | `dev` 报 `service did not become ready` | 服务未监听注入的 socket/端口或启动崩溃 | 查看子进程日志，检查是否正确读取 `FFOS_APP_SOCKET`/`FFOS_APP_PORT` |

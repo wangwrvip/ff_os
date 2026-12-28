@@ -64,7 +64,7 @@ ffos-app dev . --listen 127.0.0.1:18090
 ## 应用授权 key（app-key.json）
 
 ffos 安装应用时必须校验开发者向平台方申请的应用授权 key：`app-key.json`
-由平台方用离线保管的 Ed25519 私钥签发，绑定 `manifest.json` 的 `id` 与 `name`。
+由平台方用离线保管的 Ed25519 私钥签发，绑定 `manifest.json` 的 `id`、`name` 与 `permissions`（`app-key.json` 的 `schemaVersion: 2` 格式）。
 模板本身不预置 `app-key.json`，也不包含任何平台私钥。
 
 ```bash
@@ -73,7 +73,8 @@ ffos-app keygen --private /root/ffos-platform.key --public /root/ffos-platform.p
 # 将标准输出中的 app_public_key = "..." 行写入 ffos 的 /etc/ffos/config.toml 并重启
 
 # 开发者提交 manifest（id + name）申请后，平台方一条命令签发（无需应用目录或 manifest 文件）
-ffos-app sign --key /root/ffos-platform.key --id <manifest.id> --name "<manifest.name>" --out /root/ffos-platform
+ffos-app sign --key /root/ffos-platform.key --id <manifest.id> --name "<manifest.name>" --permissions root --out /root/ffos-platform
+# --permissions 逗号分隔的授权权限列表；无特权权限可省略（空列表）
 # --out 传目录：输出 <目录>/<manifest.id>/app-key.json，目录不存在自动创建
 # 不传 --out：当前目录生成 app-key.json；也可传以 .json 结尾的具体文件路径
 # 同时追加/更新私钥同目录授权列表 app-key-list.json（可用 --list 覆盖）；--manifest 模式仍兼容
@@ -82,14 +83,14 @@ ffos-app validate .
 make pack
 ```
 
-- 一个应用一枚 key，绑定 `manifest.id + manifest.name`（逐字节匹配）；同一 `id/name`
-  的不同 `version` 共用原 key，修改 `id` 或 `name` 后必须重新申请签发。
+- 一个应用一枚 key，绑定 `manifest.id + manifest.name + manifest.permissions`（`id/name` 逐字节匹配，`permissions` 按集合比较）；同一 `id/name/permissions`
+  的不同 `version` 共用原 key，修改 `id`、`name` 或 `permissions` 后必须重新申请签发。
 - `app-key.json` 是公开签名文件，可按需随工程版本管理；**平台私钥绝不能提交到仓库或发给开发者**。
-- 平台方每次签发会把公开记录（`appId`、`appName`、`alg`、`keyFile`、`authorizedAt`、`signature`）追加/更新到 `app-key-list.json`（默认平台私钥同目录，同一 `appId+appName` 原地更新），便于集中查看已授权应用。
+- 平台方每次签发会把公开记录（`appId`、`appName`、`permissions`、`alg`、`keyFile`、`authorizedAt`、`signature`）追加/更新到 `app-key-list.json`（默认平台私钥同目录，同一 `appId+appName` 原地更新），便于集中查看已授权应用。
 - 缺失 `app-key.json` 仍可通过 `ffos-app validate` 与 `make pack`（方便开发期），但上传到
   ffos 安装时会返回 403 `APP_KEY_INVALID`；ffos 未配置 `app_public_key` 时安装返回 403
   `APP_KEY_UNCONFIGURED`。
-- 授权只校验安装准入与 `id/name` 绑定，不对包内容签名；持有同 `id/name` 合法 key 的包替换不在本期防护范围。
+- 授权校验安装准入与 `id/name/permissions` 绑定（篡改 manifest 增加权限会被拒绝），不对包内容签名；持有同 `id/name/permissions` 合法 key 的包替换不在本期防护范围。
 
 ## 打包与安装
 

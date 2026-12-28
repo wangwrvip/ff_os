@@ -73,6 +73,7 @@ ffos 安装 `.opkg` 时要求包根存在与 `manifest.id = com.example.ssh-term
    ffos-app sign --key /root/ffos-platform.key \
      --id com.example.ssh-terminal --name "SSH 终端" \
      --out /root/ffos-platform
+   # 权限列表：本应用未声明 permissions，按空列表签发（schemaVersion 2 key）
    # --out 传目录：生成 /root/ffos-platform/com.example.ssh-terminal/app-key.json（目录自动创建）
    # 同时追加/更新 /root/ffos-platform/app-key-list.json 授权列表
    # 也可 --out 指定 .json 文件路径或省略（当前目录 app-key.json）
@@ -85,7 +86,7 @@ ffos 安装 `.opkg` 时要求包根存在与 `manifest.id = com.example.ssh-term
    make pack
    ```
 
-- 同一 `id/name` 的版本升级（修改 `version`）继续使用原 key；修改 `id` 或 `name` 必须重新申请。
+- 同一 `id/name/permissions` 的版本升级（修改 `version`）继续使用原 key；修改 `id`、`name` 或 `permissions` 必须重新申请。
 - 缺失/非法/绑定不匹配的 key 会导致安装返回 403 `APP_KEY_INVALID`；ffos 未配置
   `app_public_key` 时安装返回 403 `APP_KEY_UNCONFIGURED`。`validate`/`pack` 在缺少 key 时仍可运行，
   但产物不能通过启用授权的 ffos 安装。

@@ -37,7 +37,7 @@ ffos-app validate <app-dir>
 ffos-app pack <app-dir> <output.opkg>
 ffos-app dev <app-dir> [--listen 127.0.0.1:18090] [--user dev] [--role admin] [--no-browser]
 ffos-app keygen --private <platform.key> --public <platform.pub>
-ffos-app sign --key <platform.key> --id <app-id> --name <display-name> [--out app-key.json] [--list app-key-list.json]
+ffos-app sign --key <platform.key> --id <app-id> --name <display-name> [--permissions root,docker] [--out app-key.json] [--list app-key-list.json]
 ffos-app sign --key <platform.key> --manifest <manifest.json> [--out app-key.json] [--list app-key-list.json]
 ```
 
@@ -45,7 +45,7 @@ ffos-app sign --key <platform.key> --manifest <manifest.json> [--out app-key.jso
 - `validate`：解析 `<app-dir>/manifest.json`（复用与 `apps.ParseManifest` 相同规则）、检查 `icon` 相对路径存在、静态应用 `ui/index.html` 存在、服务应用 `service.command[0]` 存在且可执行、包内路径安全；若根目录存在 `app-key.json`，校验其格式/签名长度及 `appId/appName` 与 manifest 绑定（不验签），缺失不报错；合法退出 0，非法退出 1 并输出可读错误。
 - `pack`：先执行 `validate`，再生成 tar.gz（manifest 在包根，成员路径相对包根）；只打包运行时白名单：`manifest.json`、`manifest.icon` 指向的图标、可选 `app-key.json`、`ui/`（存在时）、服务应用 `manifest.service.command[0]`；源码、文档、工具、测试、构建脚本与本地文件不入包；白名单内跳过 `.git/`、`node_modules/`、`dist/`、`.ffos-dev/`、`*.opkg`、测试脚本与 `.DS_Store`；输出路径不能位于包内被递归打包（或排除输出文件）；成功退出 0，失败非 0。
 - `keygen`：生成平台 Ed25519 密钥对，私钥写 PKCS#8 PEM（0600，拒绝覆盖），公钥写 Base64 文本（0644），stdout 打印 `app_public_key = "..."`；不输出私钥内容。
-- `sign`：`--manifest` 与 `--id/--name` 二选一；`--id/--name` 直签不需要应用目录/manifest（`apps.SignAppKeyByIDName` 校验 id 格式与 name 非空），`--manifest` 复用 `apps.ParseManifest` 兼容旧流程。`--out` 传目录时输出 `<out>/<appId>/app-key.json` 并自动递归创建目录（如 `--out /root/ffos-platform`），以 `.json` 结尾时按具体文件路径兼容，省略时默认当前目录 `app-key.json`；`--list` 默认平台私钥同目录 `app-key-list.json`（父目录自动创建）；生成 `app-key.json`（0644，末尾换行，原子写入）同时追加/更新公开授权列表（同一 `appId+appName` 原地更新，不同应用追加；列表含 `appId/appName/alg/keyFile/authorizedAt/signature`）。成功输出 key 路径、appId/appName 摘要与列表路径，不输出签名/私钥全文；列表损坏/超限/版本不兼容或参数非法时报错且不生成 key。
+- `sign`：`--manifest` 与 `--id/--name` 二选一；`--id/--name` 直签不需要应用目录/manifest（`apps.SignAppKeyByIDName` 校验 id 格式、name 非空与权限白名单；`--permissions` 逗号分隔，空表示无特权权限），`--manifest` 复用 `apps.ParseManifest` 从 manifest 读取 `permissions` 兼容旧流程（不能与 `--permissions` 同时指定）。`--out` 传目录时输出 `<out>/<appId>/app-key.json` 并自动递归创建目录（如 `--out /root/ffos-platform`），以 `.json` 结尾时按具体文件路径兼容，省略时默认当前目录 `app-key.json`；`--list` 默认平台私钥同目录 `app-key-list.json`（父目录自动创建）；生成 `schemaVersion: 2` 的 `app-key.json`（0644，末尾换行，原子写入，含 `permissions`）同时追加/更新公开授权列表（同一 `appId+appName` 原地更新，不同应用追加；列表含 `appId/appName/permissions/alg/keyFile/authorizedAt/signature`）。成功输出 key 路径、appId/appName 摘要与列表路径，不输出签名/私钥全文；列表损坏/超限/版本不兼容或参数非法时报错且不生成 key。
 - `dev`：本地开发代理（见下节）；启动后打印访问 URL `http://<listen>/apps/<id>/`，Ctrl-C 退出并清理子进程与临时目录。
 - `version`：打印 `ffos-app <version>`。
 

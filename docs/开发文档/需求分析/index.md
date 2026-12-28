@@ -3,7 +3,7 @@
 | 属性 | 值 |
 | --- | --- |
 | 当前版本 | 未定 |
-| 更新日期 | 2026-12-24 |
+| 更新日期 | 2026-12-26 |
 
 ## 命名规则
 
@@ -18,7 +18,7 @@
 | REQ-001 | ffos Web 管理桌面第一版 | 已完成（QEMU/root 验收待环境） | ffos | 见 `REQ-001-ffos-web-desktop.md` 的 AC-1～AC-7 | [REQ-001-ffos-web-desktop.md](REQ-001-ffos-web-desktop.md) |
 | REQ-002 | ffos SSH 终端应用 | 已完成（root+systemd/QEMU 验收待环境） | ssh-app | 见 `REQ-002-ssh-terminal-app.md` 的 AC-1～AC-8 | [REQ-002-ssh-terminal-app.md](REQ-002-ssh-terminal-app.md) |
 | REQ-003 | 独立应用工程模板与 ffos-app 开发 CLI | 已完成 | app-sdk | 见 `REQ-003-app-sdk-template.md` 的 AC-1～AC-8 | [REQ-003-app-sdk-template.md](REQ-003-app-sdk-template.md) |
-| REQ-004 | ffos 应用安装授权 key | 已完成（root+systemd 实装待环境） | app-auth | 见 `REQ-004-app-key.md` 的 AC-1～AC-7 | [REQ-004-app-key.md](REQ-004-app-key.md) |
+| REQ-004 | ffos 应用安装授权 key | 已完成（root+systemd 实装待环境） | app-auth | 见 `REQ-004-app-key.md` 的 AC-1～AC-8（AC-2/4/8 含权限绑定） | [REQ-004-app-key.md](REQ-004-app-key.md) |
 | REQ-005 | 资源管理器内置应用 | 已完成（真机验收待环境） | resource-manager | 见 `REQ-005-resource-manager-app.md` 的 AC-1～AC-9 | [REQ-005-resource-manager-app.md](REQ-005-resource-manager-app.md) |
 | REQ-006 | 内部应用清单与可配置裁剪编译 | 已完成 | app-build | 见 `REQ-006-internal-app-build.md` 的 AC-1～AC-8 | [REQ-006-internal-app-build.md](REQ-006-internal-app-build.md) |
 | REQ-007 | Kconfig 与 make menuconfig 构建配置 | 已完成（真实终端中操作菜单待人工验收） | app-build | 见 `REQ-007-kconfig-menuconfig.md` 的 AC-1～AC-9 | [REQ-007-kconfig-menuconfig.md](REQ-007-kconfig-menuconfig.md) |
@@ -47,3 +47,4 @@
 | 2026-12-23 | REQ-005 | 新建需求卡：资源管理器内置应用（full 档位） | 用户要求做一个类似飞牛资源管理器的内置应用；在 TASK-006 完成后开始 |
 | 2026-12-23 | REQ-005 | 实现与验证完成；AC-1～AC-9 均已通过，状态更新为已完成（真机验收待环境） | TASK-005 实施与测试记录 |
 | 2026-12-24 | REQ-008 | 新建需求卡：资源管理器整合状态监控并移除状态监控应用（full 档位） | 用户指出状态监控与资源管理器功能重叠，要求把分级历史曲线并入资源管理器并去掉状态监控应用；合并方式经选择菜单确认 |
+| 2026-12-26 | REQ-004 | AC-2/4/8 补充权限绑定（`schemaVersion: 2` 签名含 `permissions`；`sign --permissions`；v1 key 仅兼容无权限应用）（TASK-009） | 用户要求把权限纳入 app-key 签名原文 |
