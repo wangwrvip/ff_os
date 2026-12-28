@@ -109,7 +109,7 @@ ffos-app sign --key <platform.key> --manifest <manifest.json> [--out <dir|file.j
 `ffos-app validate <app-dir>` 与服务端使用同一套 manifest 规则（`apps.ParseManifest`/`ValidateManifest`）：
 
 - `manifest.json` 存在且无未知字段，`schemaVersion` 必须为 `1` 或 `2`，`id`/`name`/`version`/`icon`/`entry`/`trust` 合法；
-- 权限规则：`schemaVersion: 1` 不允许非空 `permissions`；`schemaVersion: 2` 的 `permissions` 仅支持 `["docker"]`，不可重复，且声明时必须同时带 `service`；空数组视同未声明（v1/v2 均允许，不触发 `service` 要求）；
+- 权限规则：`schemaVersion: 1` 不允许非空 `permissions`；`schemaVersion: 2` 的 `permissions` 仅支持 `["docker"]` 与 `["root"]`，不可重复，且声明时必须同时带 `service`；空数组视同未声明（v1/v2 均允许，不触发 `service` 要求）；
 - `icon` 为包内相对路径且对应常规文件，解析符号链接后不得逃出应用目录；
 - 静态应用（无 `service`）必须存在 `ui/index.html`；
 - 服务应用 `service.command[0]` 必须是包内存在且具有执行权限的常规文件；
@@ -205,7 +205,7 @@ make pack
 
 ## 6. 契约版本与兼容性
 
-- 当前契约支持 `schemaVersion: 1`（基础）与 `schemaVersion: 2`（允许 `permissions`，当前仅 `docker`）；`ffos-app` 的 `validate`/`pack` 与服务端使用同一校验规则。
+- 当前契约支持 `schemaVersion: 1`（基础）与 `schemaVersion: 2`（允许 `permissions`，当前支持 `docker` 与 `root`）；`ffos-app` 的 `validate`/`pack` 与服务端使用同一校验规则。
 - 新增字段或命令需先升级 schema 版本并同步 CLI、服务端与 `manifest.schema.json`。
 - 服务应用只监听 `FFOS_APP_SOCKET` 或 `127.0.0.1:$FFOS_APP_PORT`，不得绑定公网地址。
 - 服务应用应把 `FFOS_APP_SOCKET` 的 Unix socket 权限收紧为 `0600`（仅属主可连接）；应用只信任网关注入的 `X-Ffos-*` 身份头，避免本机其他用户绕过网关伪造管理员身份。

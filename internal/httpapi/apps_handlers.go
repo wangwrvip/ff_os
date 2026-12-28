@@ -32,6 +32,8 @@ func writeAppError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "APP_NO_SERVICE", "app has no service")
 	case errors.Is(err, apps.ErrDockerUnavailable):
 		writeError(w, http.StatusConflict, "APP_DOCKER_UNAVAILABLE", "docker group or socket unavailable")
+	case errors.Is(err, apps.ErrRootUnavailable):
+		writeError(w, http.StatusConflict, "APP_ROOT_UNAVAILABLE", "root permission unavailable")
 	case errors.Is(err, apps.ErrAppKeyUnconfigured):
 		writeError(w, http.StatusForbidden, "APP_KEY_UNCONFIGURED", "app authorization key is not configured")
 	case errors.Is(err, apps.ErrAppKeyInvalid):

@@ -112,6 +112,9 @@ const testStaticManifest = `{"schemaVersion":1,"id":"com.example.static","name":
 
 const testServiceManifest = `{"schemaVersion":1,"id":"com.example.service","name":"Service","version":"1.0.0","icon":"icon.svg","entry":{"type":"iframe","path":"/"},"service":{"command":["bin/server"],"upstream":{"kind":"unix"}},"trust":"trusted"}`
 
+// testRootServiceManifest 是携带 root 权限的 schemaVersion 2 合法服务应用 manifest。
+const testRootServiceManifest = `{"schemaVersion":2,"id":"com.example.root","name":"Root","version":"1.0.0","icon":"icon.svg","entry":{"type":"iframe","path":"/"},"service":{"command":["bin/server"],"upstream":{"kind":"unix"}},"permissions":["root"],"trust":"trusted"}`
+
 // TestValidateDir 覆盖合法/非法应用目录的离线校验。
 func TestValidateDir(t *testing.T) {
 	base := t.TempDir()
@@ -130,6 +133,23 @@ func TestValidateDir(t *testing.T) {
 	})
 	if res := ValidateDir(serviceDir); len(res.Errors) != 0 {
 		t.Fatalf("valid service errors = %v", res.Errors)
+	}
+	// 合法 root 权限服务应用。
+	rootDir := filepath.Join(base, "root")
+	writeAppFiles(t, rootDir, testRootServiceManifest, map[string]string{
+		"icon.svg": "<svg/>", "ui/index.html": "<h1>hi</h1>", "bin/server": "#!/bin/sh\n",
+	})
+	if res := ValidateDir(rootDir); len(res.Errors) != 0 {
+		t.Fatalf("valid root service errors = %v", res.Errors)
+	}
+	// root 权限但缺少 service 的静态应用必须在校验阶段被拒绝。
+	rootStatic := strings.Replace(testRootServiceManifest, `,"service":{"command":["bin/server"],"upstream":{"kind":"unix"}}`, ``, 1)
+	rootStaticDir := filepath.Join(base, "root-static")
+	writeAppFiles(t, rootStaticDir, rootStatic, map[string]string{
+		"icon.svg": "<svg/>", "ui/index.html": "x",
+	})
+	if res := ValidateDir(rootStaticDir); len(res.Errors) == 0 || !strings.Contains(strings.Join(res.Errors, "; "), "service") {
+		t.Fatalf("root static errors = %v, want permission service requirement", res.Errors)
 	}
 
 	cases := []struct {

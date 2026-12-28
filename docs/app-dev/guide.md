@@ -18,7 +18,7 @@ myapp.opkg（tar.gz）
 
 - **纯静态应用**：`manifest.json` 中不写 `service`，ffos 把 `ui/` 作为静态站点托管在 `/apps/<id>/`，要求存在 `ui/index.html`。
 - **带服务应用**：声明 `service`，ffos 生成 systemd 单元 `ffos-app-<id>.service`，用专用非特权系统用户（`ffos-app-<id 前缀 15 位>-<sha256 前 6 位>`，总长不超过 32 字符）在安装目录 `/userdata/ff_os/apps/<id>/` 下启动 `service.command`，并把 `/apps/<id>/*` 反向代理到应用上游。
-- 应用包不得要求 root 运行；第一版不支持特权应用。
+- 应用包默认不得要求 root 运行；官方应用与客户特殊需求应用可通过 `schemaVersion: 2` 的 `permissions: ["root"]` 声明以 root 运行（见 `permissions` 字段说明与第 7 节信任边界）。
 
 ## 2. manifest.json 字段
 
@@ -37,7 +37,7 @@ myapp.opkg（tar.gz）
 | `trust` | 否 | 第一版仅支持 `"trusted"`（缺省即 `trusted`）。 |
 | `entry` | 是 | `{ "type": "iframe" \| "url", "path": "/" }`。`iframe` 在桌面窗口打开 `/apps/<id><path>`；`url` 在新标签页打开。`path` 缺省 `/`，必须以 `/` 开头且不含 `..`。 |
 | `service` | 否 | 存在即服务应用：`command` 为 argv 数组，首项是相对安装目录的可执行路径，参数不可包含空白或控制字符，可用 `${FFOS_APP_*}` 占位符；`upstream.kind` 为 `unix`（缺省）或 `tcp`。 |
-| `permissions` | 否 | 非空权限仅 `schemaVersion: 2` 允许，且声明时必须同时提供 `service`。特权权限数组，元素不可重复，当前仅支持 `"docker"`：声明后由 systemd 单元注入 `After=network.target docker.service` 与 `SupplementaryGroups=docker`（不修改系统用户组数据库），使应用进程获得 `/var/run/docker.sock` 访问权限。系统要求：宿主机存在 `docker` 组且 `/var/run/docker.sock` 为可达的 Unix socket，否则安装返回 409 `APP_DOCKER_UNAVAILABLE`。`schemaVersion: 1` 出现非空数组即非法；空数组视同未声明。 |
+| `permissions` | 否 | 非空权限仅 `schemaVersion: 2` 允许，且声明时必须同时提供 `service`。特权权限数组，元素不可重复，当前支持 `"docker"` 与 `"root"`：`"docker"` 声明后由 systemd 单元注入 `After=network.target docker.service` 与 `SupplementaryGroups=docker`（不修改系统用户组数据库），使应用进程获得 `/var/run/docker.sock` 访问权限，系统要求宿主机存在 `docker` 组且 `/var/run/docker.sock` 为可达的 Unix socket，否则安装返回 409 `APP_DOCKER_UNAVAILABLE`；`"root"` 声明后 systemd 单元不设置 `User=`，服务进程以 root 运行（官方应用或客户特殊需求应用，可创建 TUN 设备、配置路由与 DNS），安装前打开 `/dev/net/tun` 并以 `TUNSETIFF`（`IFF_TUN|IFF_NO_PI`，空接口名由内核分配临时 `tun%d` 后关闭即毁）验证当前进程确实能创建 TUN 设备（需 root 或 `CAP_NET_ADMIN`），失败返回 409 `APP_ROOT_UNAVAILABLE`；`schemaVersion: 1` 出现非空数组即非法；空数组视同未声明。 |
 
 桌面与应用中心显示图标时由 ffos 通过 `GET /api/v1/apps/<id>/icon` 读取并返回安装目录中 `icon` 指向的文件（静态/服务应用均适用）；应用后端无需在自身 HTTP 服务中额外托管图标文件。
 
@@ -285,6 +285,7 @@ scripts/pack-app.sh examples/apps/service-demo build/service-demo.opkg
 - 应用信任边界依赖“网关是唯一客户端”：`X-Ffos-*` 身份头只在网关清洗并注入后可信。服务应用必须把监听用的 Unix socket 权限收紧为 `0600`（仅属主可连接），避免本机其他用户绕过网关直接连接并伪造管理员身份头。
 - 因此应用开发接口只面向**受信应用**（我方应用、内部团队或经认证的合作伙伴，管理员安装即视为信任），manifest 标记 `trust: "trusted"`；`app-key.json` 安装授权用于确认应用已经平台方签发，不改变应用在运行时受信边界的定位，也不提供包内容防篡改。
 - **不要**把第一版用于任意不可信第三方代码。未来公开生态需要先增加源隔离（独立子域或等价机制 + 短时启动票据/应用级身份），再扩展 manifest 与网关。
+- **root 权限**（`permissions: ["root"]`）：仅官方应用与客户特殊需求应用使用；声明后 systemd 单元不设置 `User=`，服务进程以 root 运行（可创建 TUN 设备、配置路由与 DNS），安装前打开 `/dev/net/tun` 并执行 `TUNSETIFF` 校验能否创建 TUN 设备，失败返回 409 `APP_ROOT_UNAVAILABLE`。root 权限不改变应用受信边界，仍受 `app-key.json`（`permissions` 必须由平台方签入 key）与管理员安装授权约束。
 
 ## 8. 常见错误排查
 
@@ -297,5 +298,6 @@ scripts/pack-app.sh examples/apps/service-demo build/service-demo.opkg
 | 安装被拒 `APP_KEY_INVALID` | 包根缺少 `app-key.json`，或格式非法、签名错误、`appId/appName` 与 manifest 不一致 | 按 2.1 节向平台方申请签发，放到应用根目录后重新打包。 |
 | 安装被拒 `APP_COMMAND_INVALID` | `service.command` 为空、首项为绝对路径或含 `..`，参数含空白/控制字符 | 使用相对路径，复杂参数拆成 argv 元素。 |
 | 安装被拒 `APP_DOCKER_UNAVAILABLE` | 应用声明了 `docker` 权限，但宿主机缺少 `docker` 组，或 `/var/run/docker.sock` 不存在/不是 socket | 确认已安装并启动 Docker，`docker` 组存在且 `/var/run/docker.sock` 可达后重试。 |
+| 安装被拒 `APP_ROOT_UNAVAILABLE` | 应用声明了 `root` 权限，但宿主机 `/dev/net/tun` 不可打开或当前进程无法创建 TUN 设备（非 root 且无 `CAP_NET_ADMIN`） | 确认内核加载 `tun` 模块、`/dev/net/tun` 存在，并以 root/具备 `CAP_NET_ADMIN` 的身份运行 ffos 后再重试安装。 |
 | `ffos:notify`/`setTitle` 无效 | 未带 `v: 1`，或 `appId` 与 manifest id 不一致 | 按第 4 节格式发送消息。 |
 | 普通用户看不到应用 | 未授权 | 管理员在应用中心“允许用户”填写用户 ID。 |

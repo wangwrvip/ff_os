@@ -18,6 +18,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"ffos/internal/auth"
 )
 
@@ -25,11 +27,17 @@ import (
 // 或 /var/run/docker.sock 不可用（不存在或不是 socket）；HTTP 层映射为 409 APP_DOCKER_UNAVAILABLE。
 var ErrDockerUnavailable = errors.New("docker permission unavailable")
 
+// ErrRootUnavailable 表示应用声明了 root 权限，但宿主机不满足 root 运行前置条件
+// （如 /dev/net/tun 不存在或不可访问）；HTTP 层映射为 409 APP_ROOT_UNAVAILABLE。
+var ErrRootUnavailable = errors.New("root permission unavailable")
+
 const (
 	// dockerGroupName 是声明 docker 权限的应用运行用户需要加入的系统组。
 	dockerGroupName = "docker"
 	// dockerSocketPath 是宿主机 Docker daemon 监听的 Unix socket 路径。
 	dockerSocketPath = "/var/run/docker.sock"
+	// tunDevicePath 是 Linux TUN 字符设备路径，root 权限应用安装前必须可打开并创建 TUN 设备。
+	tunDevicePath = "/dev/net/tun"
 )
 
 // ManagerOptions 配置应用管理器；零值目录使用系统默认路径。
@@ -48,6 +56,9 @@ type ManagerOptions struct {
 	// DockerPrereq 检查宿主机是否满足 docker 权限前置条件（docker 组存在且 docker socket 可用）；
 	// 为空时使用 defaultDockerPrereq。测试可注入替身以隔离宿主机环境。
 	DockerPrereq func() error
+	// RootPrereq 检查宿主机是否满足 root 权限前置条件（/dev/net/tun 可访问等）；
+	// 为空时使用 defaultRootPrereq。测试可注入替身以隔离宿主机环境。
+	RootPrereq func() error
 }
 
 // AppView 是返回给管理界面的应用视图。
@@ -138,6 +149,8 @@ type Manager struct {
 	now          func() time.Time
 	// dockerPrereq 是 docker 权限安装前置校验函数，构造时默认为 defaultDockerPrereq。
 	dockerPrereq func() error
+	// rootPrereq 是 root 权限安装前置校验函数，构造时默认为 defaultRootPrereq。
+	rootPrereq func() error
 }
 
 // defaultDockerPrereq 检查 docker 权限的宿主机前置条件：
@@ -153,6 +166,34 @@ func defaultDockerPrereq() error {
 	}
 	if info.Mode()&os.ModeSocket == 0 {
 		return fmt.Errorf("%w: %s is not a socket", ErrDockerUnavailable, dockerSocketPath)
+	}
+	return nil
+}
+
+// defaultRootPrereq 检查 root 权限的宿主机前置条件：/dev/net/tun 必须存在且当前
+// ffos 进程确实能够打开它并执行 TUNSETIFF 创建 TUN 设备（仅 stat 存在不能证明具备
+// root/CAP_NET_ADMIN 权限）。不满足返回包装 ErrRootUnavailable 的错误，阻止声明
+// root 权限的应用安装。
+func defaultRootPrereq() error {
+	return checkTunPrereq(tunDevicePath)
+}
+
+// checkTunPrereq 验证指定 TUN 设备节点可打开且可创建 TUN 设备：
+// 打开设备后以空接口名 + IFF_TUN|IFF_NO_PI 执行 TUNSETIFF，由内核分配临时 tun%d，
+// 随后关闭 fd（关闭即销毁该临时接口），不留下持久设备。失败返回包装 ErrRootUnavailable 的错误。
+func checkTunPrereq(devicePath string) error {
+	f, err := os.OpenFile(devicePath, os.O_RDWR, 0)
+	if err != nil {
+		return fmt.Errorf("%w: %s is not accessible: %v", ErrRootUnavailable, devicePath, err)
+	}
+	defer f.Close()
+	ifr, err := unix.NewIfreq("")
+	if err != nil {
+		return fmt.Errorf("%w: build TUN ioctl request: %v", ErrRootUnavailable, err)
+	}
+	ifr.SetUint16(uint16(unix.IFF_TUN | unix.IFF_NO_PI))
+	if err := unix.IoctlIfreq(int(f.Fd()), unix.TUNSETIFF, ifr); err != nil {
+		return fmt.Errorf("%w: cannot create TUN device on %s (root or CAP_NET_ADMIN required): %v", ErrRootUnavailable, devicePath, err)
 	}
 	return nil
 }
@@ -191,6 +232,10 @@ func NewManager(opts ManagerOptions) *Manager {
 	if dockerPrereq == nil {
 		dockerPrereq = defaultDockerPrereq
 	}
+	rootPrereq := opts.RootPrereq
+	if rootPrereq == nil {
+		rootPrereq = defaultRootPrereq
+	}
 	var appPublicKey ed25519.PublicKey
 	if opts.AppPublicKey != "" {
 		// 非法公钥在配置加载阶段已报错；直接构造 Manager 时按未配置处理，安装入口 fail-closed。
@@ -209,6 +254,7 @@ func NewManager(opts ManagerOptions) *Manager {
 		runner:       runner,
 		now:          now,
 		dockerPrereq: dockerPrereq,
+		rootPrereq:   rootPrereq,
 	}
 }
 
@@ -295,11 +341,16 @@ func hasPermission(manifest Manifest, permission string) bool {
 }
 
 // checkPermissions 在安装副作用产生前校验 manifest 声明的特权权限在宿主机是否可用。
-// 目前仅 docker 权限需要前置检查：调用 Manager.dockerPrereq，失败直接返回其错误
-// （通常为 ErrDockerUnavailable），由调用方中止安装。
+// docker 权限调用 Manager.dockerPrereq；root 权限调用 Manager.rootPrereq。
+// 任一失败直接返回其错误（通常为 ErrDockerUnavailable 或 ErrRootUnavailable），由调用方中止安装。
 func (m *Manager) checkPermissions(manifest Manifest) error {
 	if hasPermission(manifest, PermissionDocker) {
 		if err := m.dockerPrereq(); err != nil {
+			return err
+		}
+	}
+	if hasPermission(manifest, PermissionRoot) {
+		if err := m.rootPrereq(); err != nil {
 			return err
 		}
 	}
@@ -578,7 +629,11 @@ func renderUnit(manifest Manifest, installDir, dataPath, configPath, socketPath,
 		b.WriteString("After=network.target\n\n")
 	}
 	b.WriteString("[Service]\n")
-	b.WriteString("User=" + username + "\n")
+	// 声明 root 权限的应用以 root 运行（官方应用或客户特殊需求应用）：不设置 User=，
+	// 使其可创建 TUN 设备、配置路由与 DNS；其余应用仍以专用非特权用户运行。
+	if !hasPermission(manifest, PermissionRoot) {
+		b.WriteString("User=" + username + "\n")
+	}
 	// 声明 docker 权限时把专用用户加入 docker 附加组，使其可访问 /var/run/docker.sock。
 	if hasPermission(manifest, PermissionDocker) {
 		b.WriteString("SupplementaryGroups=docker\n")

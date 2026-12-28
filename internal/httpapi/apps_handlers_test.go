@@ -519,3 +519,24 @@ func TestInstallDockerPermissionHTTPMapping(t *testing.T) {
 		t.Errorf("error code = %q, want APP_DOCKER_UNAVAILABLE, body=%s", got, rec.Body.String())
 	}
 }
+
+// handlerRootManifest 是携带 root 权限的 schemaVersion 2 服务应用 manifest。
+const handlerRootManifest = `{"schemaVersion":2,"id":"com.example.root-demo","name":"Root Demo","version":"1.0.0","icon":"icon.svg","entry":{"type":"iframe","path":"/"},"service":{"command":["bin/app","--socket","${FFOS_APP_SOCKET}"],"upstream":{"kind":"unix"}},"permissions":["root"],"trust":"trusted"}`
+
+// TestInstallRootPermissionHTTPMapping 验证 root 权限前置校验失败映射为 409 APP_ROOT_UNAVAILABLE。
+func TestInstallRootPermissionHTTPMapping(t *testing.T) {
+	env, _ := newAppsEnvWithManagerOptions(t, testAppPublicKeyBase64(), func(opts *apps.ManagerOptions) {
+		opts.RootPrereq = func() error { return apps.ErrRootUnavailable }
+	})
+	adminCookie, adminCSRF := env.setupAdmin()
+	pkgData := buildAppPackage(t, handlerRootManifest, map[string]string{
+		"bin/app": "#!/bin/sh\n",
+	})
+	rec := env.uploadAppPackage(adminCookie, adminCSRF, pkgData)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("install root app status = %d, want 409, body=%s", rec.Code, rec.Body.String())
+	}
+	if got := errorCode(t, rec); got != "APP_ROOT_UNAVAILABLE" {
+		t.Errorf("error code = %q, want APP_ROOT_UNAVAILABLE, body=%s", got, rec.Body.String())
+	}
+}

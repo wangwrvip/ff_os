@@ -37,9 +37,15 @@ var appIDPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,62}[a-z0-9])?$`)
 // 声明该权限的应用安装后会被加入 docker 组，仅 schemaVersion 2 的带服务应用允许声明。
 const PermissionDocker = "docker"
 
+// PermissionRoot 表示应用需要以 root 身份运行服务进程（官方应用或客户特殊需求应用）。
+// 声明该权限的应用 systemd 单元不设置 User=，由 systemd 以 root 启动，从而可创建 TUN 设备、
+// 配置路由与 DNS；仅 schemaVersion 2 的带服务应用允许声明，且安装前需通过 root 前置校验。
+const PermissionRoot = "root"
+
 // knownPermissions 是当前支持的应用权限白名单；manifest 中出现的权限必须属于该集合。
 var knownPermissions = map[string]struct{}{
 	PermissionDocker: {},
+	PermissionRoot:   {},
 }
 
 // Manifest 是 manifest.json 的完整结构。

@@ -102,10 +102,10 @@
     "permissions": {
       "type": "array",
       "uniqueItems": true,
-      "description": "可选；应用声明的特权权限列表。非空数组仅 schemaVersion 2 允许，且声明时必须同时提供 service；当前仅支持 docker（安装后将应用用户加入 docker 组以访问 /var/run/docker.sock）；空数组视同未声明。",
+      "description": "可选；应用声明的特权权限列表。非空数组仅 schemaVersion 2 允许，且声明时必须同时提供 service；当前支持 docker（安装后将应用用户加入 docker 组以访问 /var/run/docker.sock）与 root（官方应用或客户特殊需求应用，服务进程以 root 运行，可创建 TUN 设备、配置路由与 DNS；安装前打开 /dev/net/tun 并执行 TUNSETIFF 校验能否创建 TUN 设备）；空数组视同未声明。",
       "items": {
         "type": "string",
-        "enum": ["docker"]
+        "enum": ["docker", "root"]
       }
     }
   },
