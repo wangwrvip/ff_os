@@ -18,3 +18,6 @@ __pycache__/
 /.config.old
 /*.config
 /defconfig
+/apps/ssh-terminal/app-key.json
+/config.toml
+/fnos.host
