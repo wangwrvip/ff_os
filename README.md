@@ -54,6 +54,8 @@ printf 'listen_addr = "127.0.0.1:8080"\ndata_root = "%s/build/local"\n' "$PWD" >
 build/ffos serve --config build/local/config.toml
 ```
 
+要在本机试装 `.opkg` 应用，还需按下文「[配置应用授权公钥](#配置应用授权公钥安装-opkg-应用前必做)」把 `app_public_key` 追加到 `build/local/config.toml` 后重启。
+
 打开 <http://127.0.0.1:8080>，按页面提示填写初始化码创建第一个管理员账号（数据库和初始化码在 `data_root` 下的 `data/` 目录里）：
 
 ```bash
@@ -92,6 +94,44 @@ sudo systemctl status ffos --no-pager
 | `/userdata/ff_os/apps` | 已安装应用的文件 |
 | `/userdata/ff_os/files` | 文件管理使用的固定空间 |
 | `/run/ff_os` | 应用运行时目录（Unix socket），重启后清空 |
+
+#### 配置应用授权公钥（安装 `.opkg` 应用前必做）
+
+> 本机试跑要试装 `.opkg` 应用也走这一节，把公钥写进 `build/local/config.toml` 即可。
+
+ffos 用 Ed25519 离线验签控制应用安装准入：平台方离线保管**私钥**，ffos 配置里只放**公钥** `app_public_key`。未配置时服务仍可启动，但安装应用会返回 403 `APP_KEY_UNCONFIGURED`。
+
+1. 构建应用开发 CLI：
+
+   ```bash
+   make ffos-app        # 产物：build/ffos-app
+   ```
+
+2. 在平台方离线机器生成平台密钥对（只需一次；已有密钥时不重复生成）：
+
+   ```bash
+   build/ffos-app keygen --private ~/ffos-platform.key --public ~/ffos-platform.pub
+   # 终端输出类似：app_public_key = "<标准 Base64 编码的 32 字节 Ed25519 公钥>"
+   ```
+
+   - `ffos-platform.key`：PKCS#8 PEM 私钥（权限 0600），必须离线备份保管，**严禁**提交 git、放进应用工程或发给应用开发者；
+   - `ffos-platform.pub`：公钥文件（权限 0644，内容即 Base64 公钥字符串）；
+   - 命令拒绝覆盖已存在的同名文件；`--private` 与 `--public` 不能是同一路径。
+
+3. 把 `keygen` 打印的 `app_public_key = "..."` 一行写入配置文件：
+
+   - 部署到设备：追加到 `/etc/ffos/config.toml`，执行 `sudo systemctl restart ffos`；
+   - 本机试跑：追加到 `build/local/config.toml`，重启 `build/ffos serve`。
+
+   非空值必须是合法 Base64 且解码为 32 字节，否则 ffos 启动失败。
+
+4. 之后给应用签发 `app-key.json` 时也用同一把私钥，例如：
+
+   ```bash
+   build/ffos-app sign --key ~/ffos-platform.key --id com.example.myapp --name "My App" --permissions root --out ~/ffos-keys
+   ```
+
+   签发规则、`--out`/`--manifest` 用法与故障排查见 [部署说明 5.1 节](docs/deploy.md#51-应用安装授权公钥app_public_key) 和 [独立应用工程与 ffos-app CLI](docs/app-dev/independent-project.md#44-应用授权-key-流程)。
 
 ### 4. 初始化管理员
 
@@ -177,7 +217,7 @@ make build APPS=files,settings OUTPUT=build/ffos-files-settings
 - **纯静态应用**：ffos 直接把包里的 `ui/` 目录托管在 `/apps/<id>/`。
 - **带服务的应用**：ffos 为它创建 systemd 单元和专用非特权用户，并把 `/apps/<id>/*` 反向代理到应用自己的服务。
 
-安装方式：管理员登录桌面，打开「应用中心」，上传 `.opkg` 文件。ffos 需要先在配置里设置 `app_public_key`，否则会拒绝安装。
+安装方式：管理员登录桌面，打开「应用中心」，上传 `.opkg` 文件。ffos 需要先在配置里设置 `app_public_key`（生成与配置方法见上文[配置应用授权公钥](#配置应用授权公钥安装-opkg-应用前必做)），否则会拒绝安装。
 
 开发一个新应用：
 
