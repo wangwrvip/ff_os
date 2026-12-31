@@ -164,17 +164,13 @@ function setupApp() {
   };
 }
 
-test('独立渲染并发送 Host Bridge context（顶层字段）', () => {
+test('独立渲染且不主动上行 ffos:context（顶层字段，由宿主发送）', () => {
   const env = setupApp();
   assert.equal(env.terminals.length, 1, '应初始化 xterm');
   assert.equal(env.elements['connect-btn'].disabled, false);
   assert.equal(env.elements['disconnect-btn'].disabled, true);
-  assert.equal(env.parentMessages.length, 1);
-  const ctx = env.parentMessages[0];
-  assert.equal(ctx.type, 'ffos:context');
-  assert.equal(ctx.v, 1);
-  assert.equal(ctx.appId, 'com.example.ssh-terminal');
-  assert.equal('payload' in ctx, false, 'Host Bridge 字段必须在顶层，不能包在 payload');
+  // ffos:context 由宿主在 iframe load 后发送，应用不应上行该消息（宿主 handleAppMessage 会忽略）。
+  assert.equal(env.parentMessages.length, 0, '页面加载时不应向宿主发送任何消息');
 });
 
 test('收到宿主 ffos:context 后展示用户信息', () => {

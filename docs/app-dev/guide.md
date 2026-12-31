@@ -9,7 +9,7 @@
 ```text
 myapp.opkg（tar.gz）
 ├─ manifest.json        # 必需：应用清单
-├─ app-key.json         # 必需：平台方签发的安装授权 key（绑定 manifest.id + manifest.name + manifest.permissions）
+├─ app-key.json         # 必需（启用授权安装的 ffos）：平台方签发的安装授权 key（绑定 manifest.id + manifest.name + manifest.permissions）；开发期可缺
 ├─ icon.svg / icon.png  # manifest.icon 指向的图标
 ├─ ui/                  # 纯静态应用必需：ui/index.html；服务应用可按需提供页面
 ├─ bin/                 # 服务应用必需：服务可执行文件（manifest.service.command[0]）
@@ -124,7 +124,7 @@ Ed25519 私钥**签发，绑定应用的 `manifest.id`、`manifest.name`（逐�
 
 - 一个应用一枚 key，长期有效；仅修改 `version` 的升级沿用原 key，修改 `id`、`name` 或 `permissions` 需重签。
 - `app-key.json` 是公开签名文件（可随工程/包分发）；**平台私钥绝不能放入应用工程、仓库或发给开发者**。
-- 平台方签发后自动在 `app-key-list.json`（默认平台私钥同目录，`--list` 可覆盖）追加/更新授权记录，字段含 `appId/appName/alg/keyFile/authorizedAt/signature`；同一 `appId+appName` 原地更新，不重复。
+- 平台方签发后自动在 `app-key-list.json`（默认平台私钥同目录，`--list` 可覆盖）追加/更新授权记录，字段含 `appId/appName/permissions/alg/keyFile/authorizedAt/signature`；同一 `appId+appName` 原地更新，不重复。
 - 未配置公钥：ffos 可启动，但安装返回 403 `APP_KEY_UNCONFIGURED`；
   key 缺失/格式非法/签名错误/绑定不匹配返回 403 `APP_KEY_INVALID`，且不产生安装副作用。
 - `ffos-app validate`/`pack` 在缺少 `app-key.json` 时仍可用（便于开发期），但产物不能通过启用授权的 ffos 安装。

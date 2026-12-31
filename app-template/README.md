@@ -96,7 +96,8 @@ make pack
 
 ```bash
 make pack
-# 等价于：ffos-app pack . dist/com.example.app.opkg
+# 等价于：ffos-app pack . dist/com.example.app.opkg（com.example.app 为模板默认 APP_ID，见 Makefile；
+# 用 ffos-app init --id 改名后产物名随之变为 dist/<APP_ID>.opkg）
 ffos-app validate .
 ```
 
@@ -115,7 +116,7 @@ ffos-app init mystatic --id com.example.static --name "Static App" --kind static
 - 工作目录是应用安装目录；读取前端文件请使用相对路径（如 `./ui/index.html`）。
 - 页面与接口位于 `/apps/<id>/` 子路径下，前端资源与 API 请求必须使用相对路径。
 - Host Bridge 消息（postMessage，`v: 1`）：
-  - `ffos:context`（应用 → 桌面，请求上下文）；
+  - `ffos:context`（桌面 → 应用：iframe `load` 完成后由宿主发送，携带 `appId`、`user`、`theme`、`locale`，应用只接收、不上行发送）；
   - `ffos:window.setTitle`、`ffos:notify`、`ffos:resize`、`ffos:open`（应用 → 桌面）。
 - 应用数据写入 `FFOS_APP_DATA_DIR`，配置写入 `FFOS_APP_CONFIG_DIR`，不要写入程序目录。
 

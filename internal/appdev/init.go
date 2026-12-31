@@ -111,7 +111,7 @@ const templateAppJS = `(function () {
     send('ffos:notify', { text: '来自独立应用示例的通知' });
   });
 
-  send('ffos:context', {});
+  // ffos:context 只由宿主在 iframe load 后发送（应用 → 宿主不发送该消息，宿主会忽略）。
   fetch('api/hello', { credentials: 'same-origin' })
     .then(function (resp) { return resp.json(); })
     .then(function (data) { show(data); })

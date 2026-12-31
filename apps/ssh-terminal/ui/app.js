@@ -360,8 +360,7 @@
     resizeTimer = window.setTimeout(refit, 80);
   });
 
-  // 页面独立渲染：不等待宿主 context；主动向宿主请求上下文。
+  // 页面独立渲染：不等待宿主 context（ffos:context 由宿主在 iframe load 后发送）。
   syncAuthFields();
   initTerminal();
-  hostSend('ffos:context', {});
 })();
