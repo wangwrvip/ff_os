@@ -1,12 +1,12 @@
 # ffos 模块详细设计
 
-更新日期：2026-12-24
+更新日期：2026-12-31
 
 ## 模块概述
 
 ffos 是运行在 Linux（第一版以 Ubuntu 22.04/24.04 LTS 为目标）上的浏览器 Web 管理桌面：管理员通过浏览器获得桌面式界面，管理本机的文件、设备、状态与应用，并允许后续应用以应用包形式接入桌面显示。
 
-完整方案、范围、接口与验收见产品设计文档 `docs/superpowers/specs/2026-12-21-ffos-web-desktop-design.md`；本 README 是 doc-kit 模块设计入口，实现阶段在此补充接口级细节。
+完整方案、范围、接口与验收见产品设计文档 `docs/superpowers/specs/2026-12-21-ffos-web-desktop-design.md`；本 README 是 ffos 主模块的设计入口，各接口的签名、参数、返回与错误码见对应模块详细设计（`详细设计/app-auth/README.md`、`app-sdk`、`app-build`、`resource-manager`、`ssh-app`）与设计文档第 6、7 节。
 
 ## 职责与边界
 
@@ -22,7 +22,7 @@ ffos 是运行在 Linux（第一版以 Ubuntu 22.04/24.04 LTS 为目标）上的
 - 应用网关：`/apps/<id>/*`（HTTP + WebSocket 代理）；
 - 桌面宿主消息协议：iframe 应用与桌面壳的 `postMessage` 消息（`ffos:context`、`ffos:window.setTitle`、`ffos:notify`、`ffos:resize`、`ffos:open`）。
 
-完整接口清单见设计文档第 6、7 节。实现阶段按 `_模板_模块README.md` 要求补充每个函数/接口的签名、参数、返回与错误码。
+完整接口清单见设计文档第 6、7 节；接口级签名、参数、返回与错误码分散在各模块详细设计（如 `详细设计/app-auth/README.md` 的 Go 函数、`详细设计/app-build/README.md` 的构建脚本约定、`详细设计/resource-manager/README.md` 的采样器与 HTTP 接口）。
 
 Docker 能力扩展（与桌面主体解耦，仅管理员可用）：
 
@@ -55,7 +55,7 @@ SQLite 数据表（详见设计文档第 8 节）：
 ## 依赖
 
 - 后端：Go（CGO 关闭）、纯 Go SQLite 驱动、单二进制内嵌前端；systemd。
-- 前端：Vue 3 + TypeScript + Vite、Pinia、Vue Router、轻量图表库（uPlot 或同等）。
+- 前端：Vue 3 + TypeScript + Vite、Pinia、Vue Router、uPlot（`web/package.json` 固定 `uplot ^1.6.31`）。
 - 内部应用清单与裁剪：内置应用由 `internal/internalapps/apps.json` 定义，可用构建参数 `APPS` 只携带其中一部分（见 `详细设计/app-build/README.md`）。
 - 资源管理器：实时资源视图、进程列表与历史曲线，由 `internal/metrics` 的按需采样器与历史采集器提供数据（见 `详细设计/resource-manager/README.md`）。
 - 运行环境：Ubuntu 22.04/24.04 LTS（amd64/arm64）、systemd、`iproute2`/`util-linux`；NetworkManager 或 netplan；`smartmontools` 可选。
@@ -78,14 +78,14 @@ SQLite 数据表（详见设计文档第 8 节）：
 | 2026-12-21 | v0.2 | TASK-001 第一版实现完成；补充应用开发接口交付位置、测试入口（`tests/integration/run.sh`、`tests/qemu/run.sh`、`scripts/measure-resources.sh`）与部署文档 `docs/deploy.md` |
 | 2026-12-21 | v0.3 | 最终代码审查修复：服务应用运行目录权限/卸载删用户/回滚保留数据、符号链接操作、权限审计与限流、流式上传、监控设置热更新与历史多标签曲线、设置/授权界面完善、systemd 转义与 manifest 对齐等 |
 | 2026-12-22 | v0.4 | 文件管理安全收敛（D-008）：固定根改为 `<data_root>/files`，移除任意路径根增改删接口；普通用户默认无文件权限；启动自动创建目录并清理历史任意根；前端设置页只读展示、文件页空状态提示 |
-| 2026-12-22 | v0.6 | TASK-004：应用安装增加平台 Ed25519 授权 key 校验（`app_public_key` 配置、`app-key.json` 绑定与 403 错误），安装失败无副作用；补充授权测试与文档 |
 | 2026-12-22 | v0.5 | 全局品牌重命名：执行程序 `ffos`/`ffos-app`、模块 `ffos`、环境变量 `FFOS_*`、身份头 `X-Ffos-*`、Host Bridge `ffos:*`、systemd/专用用户前缀 `ffos-app-`、数据库 `ffos.db` 与全部设计/需求/测试/部署文档统一更新 |
+| 2026-12-22 | v0.6 | TASK-004：应用安装增加平台 Ed25519 授权 key 校验（`app_public_key` 配置、`app-key.json` 绑定与 403 错误），安装失败无副作用；补充授权测试与文档 |
 | 2026-12-23 | v0.7 | 新增 Docker 能力扩展说明：manifest v2 `permissions:["docker"]` 校验与安装前置检查、systemd `SupplementaryGroups=docker`、管理员 `GET/PATCH /api/v1/docker/settings`（daemon.json 白名单原子写、重启回滚与审计） |
 | 2026-12-23 | v0.8 | 最终审查修复：Daemon 重启失败回滚后尽力 `systemctl start docker` 恢复服务并在错误中区分恢复结果；`Store.Patch` 加互斥锁防并发丢失更新；开发指南更正 docker 权限注入机制、schemaVersion 说明，并补充 sandbox 原生对话框限制与 Unix socket 权限要求 |
-| 2026-12-25 | v0.9 | 新增 `root` 权限说明：`permissions: ["root"]` 校验、安装前置 `/dev/net/tun` 校验、systemd 单元不设置 `User=`、`409 APP_ROOT_UNAVAILABLE`、`ffos-app validate` 与开发指南同步 |
-| 2026-12-26 | v0.10 | `app-key.json` 权限绑定（`schemaVersion: 2`）：`permissions` 纳入签名原文，`ffos-app sign --permissions`/manifest 模式签发，安装与 `validate` 校验权限一致；历史 v1 key 仅兼容无权限应用 |
 | 2026-12-23 | v0.9 | TASK-006：内置应用改由清单 `internal/internalapps/apps.json` 定义，并支持用构建参数 `APPS` 裁剪。`httpapi` 按应用分组注册路由、按需构造服务；`serve` 按编译期选择启动后台组件，并自检与嵌入前端一致；系统设置与桌面按启用的应用隐藏依赖入口 |
-| 2026-12-23 | v0.10 | TASK-005：新增内置应用「资源管理器」——秒级实时资源视图与进程列表，按需采样，无后台任务 |
+| 2026-12-23 | v0.10 | TASK-005：新增内置应用「资源管理器」——秒级实时资源视图与进程列表，按需采样（该阶段无后台任务；后台历史采集在 TASK-008 并入） |
+| 2026-12-25 | v0.12 | 新增 `root` 权限说明：`permissions: ["root"]` 校验、安装前置 `/dev/net/tun` 校验、systemd 单元不设置 `User=`、`409 APP_ROOT_UNAVAILABLE`、`ffos-app validate` 与开发指南同步 |
+| 2026-12-26 | v0.13 | `app-key.json` 权限绑定（`schemaVersion: 2`）：`permissions` 纳入签名原文，`ffos-app sign --permissions`/manifest 模式签发，安装与 `validate` 校验权限一致；历史 v1 key 仅兼容无权限应用 |
 
 ## 应用开发接口交付位置
 
@@ -98,4 +98,3 @@ SQLite 数据表（详见设计文档第 8 节）：
   - 纯静态：[examples/apps/static-hello](../../../../examples/apps/static-hello)；
   - 带服务（Go Unix socket）：[examples/apps/service-demo](../../../../examples/apps/service-demo)，`make examples` 编译 `bin/server`。
 - 校验测试：`internal/apps/examples_test.go`、`tests/pack_app_test.sh`。
-| 2026-12-24 | v0.11 | TASK-008：移除「状态监控」应用（`/api/v1/metrics/*`、`/api/v1/ws`、WebSocket Hub 与 `MetricsView.vue`）；历史曲线与设置并入资源管理器（`/api/v1/resmon/history`、`resmon.*` 设置键、磁盘子标签、范围切换、概览负载） |

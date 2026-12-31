@@ -1,6 +1,6 @@
 # ssh-app 模块详细设计
 
-更新日期：2026-12-22
+更新日期：2026-12-31
 
 ## 模块概述
 
@@ -21,7 +21,7 @@ ssh-app 是 ffos 的一个独立应用工程与独立应用包（`com.example.ss
 | 专用系统用户 | `ffos-app-<id 前缀 15 位>-<sha256 前 6 位>` | 非特权用户，卸载时删除 |
 | 应用元数据与授权 | `/userdata/ff_os/data/ffos.db`（`apps`、`app_access` 表） | SQLite 持久化 |
 
-默认持久化根目录由 `config.toml` 的 `data_root` 控制（默认 `/userdata/ff_os`）；测试/本地开发可通过 `data_root` 或环境变量 `FFOS_APPS_DIR`、`FFOS_RUN_DIR`、`FFOS_UNIT_DIR` 覆盖，集成测试把数据安装到临时目录。
+默认持久化根目录由 `config.toml` 的 `data_root` 控制（默认 `/userdata/ff_os`）；测试/本地开发可由 ffos 侧环境变量（不是本应用读取）`FFOS_APPS_DIR`、`FFOS_RUN_DIR`、`FFOS_UNIT_DIR` 覆盖 ffos 的安装/运行/单元目录（见 `docs/deploy.md` 第 9 节「测试/开发用环境变量」），集成测试把数据安装到临时目录。本应用自身只读取 `FFOS_APP_SOCKET`、`FFOS_APP_PORT`、`FFOS_APP_DATA_DIR`、`FFOS_APP_UI_DIR`、`FFOS_SSH_MAX_SESSIONS`、`FFOS_SSH_IDLE_TIMEOUT`。
 
 ## 职责与边界
 

@@ -4,13 +4,13 @@
 | --- | --- |
 | 模块 | resource-manager |
 | 关联设计 | 详细设计/resource-manager/README.md |
-| 更新日期 | 2026-12-24 |
+| 更新日期 | 2026-12-31 |
 
 ## 用例清单
 
 | 编号 | 关联需求 | 前置条件 | 步骤 | 预期 | 自动化 |
 | --- | --- | --- | --- | --- | --- |
-| TC-RESMON-001 | REQ-005 AC-1 | 仓库源码；默认构建 | 读取清单；挂载桌面 | 清单在 `metrics` 之后含 `resource-manager`（标题「资源管理器」，视图 `ResourceMonitorView.vue`）；桌面出现 6 个内置应用图标 | `internalapps.TestManifest`、`registry.test.ts`、`DesktopShell.test.ts` |
+| TC-RESMON-001 | REQ-005 AC-1 | 仓库源码；默认构建 | 读取清单；挂载桌面 | 清单包含 `resource-manager`（当前位于 `devices` 之后、`apps` 之前；TASK-005 交付时位于 `metrics` 之后，TASK-008 已移除 `metrics`；标题「资源管理器」，视图 `ResourceMonitorView.vue`）；桌面内置应用图标数量与清单一致（当前 5 个） | `internalapps.TestManifest`、`registry.test.ts`、`DesktopShell.test.ts` |
 | TC-RESMON-002 | REQ-005 AC-6 | 假的 `/proc` 根目录（`Options.Root`） | 写入两份 `/proc/stat` 后采样两次 | `User`、`System`、`IOWait`、`Other` 等于手算的百分比，四者之和等于 `Usage`，且 `Usage = 100 − Δidle/Δtotal×100` | `metrics.TestDetailSamplerCPUTimes` |
 | TC-RESMON-003 | REQ-005 AC-6 | 假的 `/proc` 根目录（`Options.Root`） | 写入 `/proc/meminfo` 与 `/proc/cpuinfo` 后采样 | `Used = Total − Available`；`Cached = Cached + SReclaimable`；`SwapUsed = SwapTotal − SwapFree`；单位为字节；CPU 型号与线程数正确；型号取不到时回退 | `metrics.TestDetailSamplerMemory`、`metrics.TestDetailSamplerCPUInfoFallback` |
 | TC-RESMON-004 | REQ-005 AC-6 | 假的 `/proc` 根目录（`Options.Root`） | `/proc/cpuinfo` 写入双插槽、每个插槽多个逻辑 CPU 条目 | 核心数按插槽各取一次再求和，不随逻辑 CPU 条目数成倍增加 | `metrics.TestDetailSamplerCPUCoresPerSocket` |
@@ -47,4 +47,4 @@
 
 - 每个模块一份，TC 编号在本文件内递增；跨模块用例放主模块并注明。
 - 关联需求写 `REQ-xxx`；纯重构 / 杂务写 `—`。
-- 「自动化」写具体测试文件与用例名，便于在用例执行记录里回填结果。
+- 「自动化」写具体测试文件与用例名，便于在用例执行记录里回填结果；Go 测试的「包.测试名」简写指「包路径 + 测试名」（如 `internal/apps.TestVerifyAppKey` 表示 `internal/apps` 包的 `TestVerifyAppKey`），前端测试写测试文件名（如 `registry.test.ts`）。

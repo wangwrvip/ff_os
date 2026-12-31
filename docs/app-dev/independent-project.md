@@ -1,6 +1,6 @@
 # 独立应用工程与 ffos-app CLI
 
-更新日期：2026-12-25
+更新日期：2026-12-31
 
 本文说明如何在 ffos 源码仓库之外独立开发、测试、调试、打包和发布 ffos 应用。
 运行时契约（`manifest.json`、`.opkg`、环境变量、统一网关、Host Bridge）见
@@ -46,7 +46,7 @@ ffos-app init ~/my-tcp-app --id com.example.tcp --name "TCP App" --port 18091
 ```text
 my-ffos-app/
 ├─ go.mod                  # 独立 module，仅 Go 标准库
-├─ manifest.json           # schemaVersion 1 或 2（2 可声明 permissions），entry iframe，service frontend unix/tcp
+├─ manifest.json           # schemaVersion 1 或 2（2 可声明 permissions），entry iframe，service（upstream.kind 为 unix 或 tcp）
 ├─ icon.svg                # 应用图标
 ├─ ui/
 │  ├─ index.html           # 使用相对路径资源，演示 Host Bridge
