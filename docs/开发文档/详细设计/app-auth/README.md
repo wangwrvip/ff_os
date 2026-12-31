@@ -54,8 +54,8 @@ ffos-app-key:v2\n{"appId":"<id>","appName":"<name>","permissions":["docker","roo
 
 ```text
 DecodeAppPublicKey(encoded string) (ed25519.PublicKey, error)
-  参数：encoded — 配置文件中的 Base64（标准编码）Ed25519 32 字节公钥；允许为空由调用方判断
-  返回：成功返回公钥；失败返回带 ErrAppKeyUnconfigured/ErrAppKeyInvalid 语义的错误
+  参数：encoded — 配置文件中的 Base64（标准编码）Ed25519 32 字节公钥；空字符串由调用方在调用前判断
+  返回：成功返回公钥；失败返回包装 ErrAppKeyInvalid 的错误（空值/长度不为 32 字节同样返回 ErrAppKeyInvalid，不返回 ErrAppKeyUnconfigured）
   错误码：编码非法或长度不为 32 字节
 
 AppKeySigningMessage(appID, appName string, permissions []string) []byte
@@ -101,7 +101,7 @@ SignAppKey(privateKey ed25519.PrivateKey, manifest Manifest) (AppKey, error)
   参数：privateKey — 平台私钥；manifest — 已通过校验的 manifest
   返回：包含绑定字段与签名的 AppKey；失败返回错误
   错误码：私钥长度/类型非法、manifest 非法
-  注意：只签 id/name；不修改 manifest，不接触业务数据
+  注意：委托 SignAppKeyByIDName 签发 v2 key，绑定 id/name/permissions；不修改 manifest，不接触业务数据
 
 SignAppKeyByIDName(privateKey ed25519.PrivateKey, appID, appName string, permissions []string) (AppKey, error)
   参数：privateKey — 平台私钥；appID — 符合 manifest id 正则的应用 id；appName — 非空白、不含 NUL 的显示名称；permissions — 授权的权限列表（可为空，白名单内、不重复）

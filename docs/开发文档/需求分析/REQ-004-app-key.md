@@ -17,7 +17,7 @@
 
 - 平台方离线保管 Ed25519 私钥，ffos 配置内置 Base64 公钥 `app_public_key`。
 - 开发者通过 `ffos-app keygen` / `ffos-app sign` 流程获得绑定 `manifest.id + manifest.name + manifest.permissions` 的 `app-key.json`；平台方可直接填 `--id/--name/--permissions` 一条命令签发并自动追加授权列表，无需应用目录或 manifest 文件。
-- ffos 安装 `.opkg` 时离线验签并校验 `id/name` 匹配；缺失、无效或不匹配拒绝安装，失败不产生任何安装副作用。
+- ffos 安装 `.opkg` 时离线验签并校验 `id/name/permissions` 匹配（`permissions` 纳入 v2 签名原文）；缺失、无效或不匹配拒绝安装，失败不产生任何安装副作用。
 - 每个应用一枚 key，长期有效；同一 `id/name/permissions` 的不同 `version` 共用原 key，修改 `id`、显示名称或权限列表需重签。
 - 同步更新 `app-template` 与 `apps/ssh-terminal` 的申请/放置 key 流程与文档；不提交真实平台私钥。
 
@@ -30,7 +30,7 @@
   - `app-template`、`examples/`、`apps/ssh-terminal/` 的授权 key 使用说明与测试签发流程；
   - 单元测试、集成冒烟、部署与开发文档、需求/设计/用例记录。
 - 不包含：
-  - 应用包内容完整性签名/防篡改（持有合法 key 的同 `id/name` 恶意包不在本期防护范围）；
+  - 应用包内容完整性签名/防篡改（持有合法 key 的同 `id/name/permissions` 恶意包不在本期防护范围）；
   - 在线申请/审批服务器、有效期、吊销列表、多发布者密钥；
   - 原地覆盖升级（沿用卸载后重装）；
   - 追溯启用授权前已安装的应用（只在安装入口校验，已有应用继续运行，卸载重装需有效 key）；
@@ -42,7 +42,7 @@
 | --- | --- | --- |
 | AC-1 | `ffos-app keygen` 生成 Ed25519 密钥对：私钥 PKCS#8 PEM 0600 且拒绝覆盖，公钥输出 Base64 原始 32 字节与 `app_public_key` 配置行；`config.Load` 空值放行、非法 Base64/长度报错 | `cmd/ffos-app` 与 `internal/config` 单元测试 |
 | AC-2 | `ffos-app sign` 按 manifest 的 `id/name/permissions` 签发 `app-key.json`；`appId/appName/permissions` 与 manifest 任一不一致、权限被篡改（含无权限 key 搭配声明 `permissions` 的 manifest）、签名错误、文件缺失或非法格式均校验失败；历史 v1 key 仅对无权限 manifest 兼容有效 | `internal/apps` 授权 key 单元测试 + `cmd/ffos-app` 测试 + `internal/httpapi` 权限提升拒绝测试 |
-| AC-3 | ffos 安装静态与服务应用均校验 key：未配置公钥返回 403 `APP_KEY_UNCONFIGURED`；缺失/无效/不匹配返回 403 `APP_KEY_INVALID`；拒绝时无安装目录、systemd 单元、专用用户、运行目录或 DB 记录副作用 | `internal/apps` + `internal/httpapi` 回归测试 |
+| AC-3 | ffos 安装静态与服务应用均校验 key：未配置公钥返回 403 `APP_KEY_UNCONFIGURED`；缺失/无效/不匹配（含 `id`/`name`/`permissions` 任一不一致或权限被篡改）返回 403 `APP_KEY_INVALID`；拒绝时无安装目录、systemd 单元、专用用户、运行目录或 DB 记录副作用 | `internal/apps` + `internal/httpapi` 回归测试 |
 | AC-4 | 同一 `id/name/permissions` 不同 `version` 可使用同一 key 通过校验（卸载重装/全新安装）；权限顺序无关；不新增原地覆盖升级；启用前已有应用不被追溯 | 单元测试 + 集成冒烟 |
 | AC-5 | `ffos-app validate` 发现根目录 `app-key.json` 时校验格式与绑定；缺失时不阻断校验/打包；`pack` 将 `app-key.json` 打入包根；`dev` 保持本地不验签 | `internal/appdev` + `cmd/ffos-app` 测试 |
 | AC-6 | `app-template/` 与 `apps/ssh-terminal/` 文档和流程说明如何申请/放置 `app-key.json`，打包自动包含；测试用临时密钥签发这些工程产物，仓库不出现真实私钥或固定生产 key | 测试脚本 + 文档检查 |

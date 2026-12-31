@@ -38,11 +38,11 @@ ffos 的内置应用（文件管理、设备管理、状态监控、应用中心
 
 | 编号 | 验收项 | 判定方式 |
 | --- | --- | --- |
-| AC-1 | 存在机器可读清单 `internal/internalapps/apps.json`，列出 5 个内部应用（`files`/`devices`/`metrics`/`apps`/`settings`）；桌面顺序、标题、图标、默认窗口尺寸与改造前一致 | 测试 |
+| AC-1 | 存在机器可读清单 `internal/internalapps/apps.json`，列出 5 个内部应用（`files`/`devices`/`resource-manager`/`apps`/`settings`；首版为 `metrics`，TASK-008 后已替换为 `resource-manager`，见 REQ-008）；桌面顺序、标题、图标、默认窗口尺寸与改造前一致 | 测试 |
 | AC-2 | 不传 `APPS` 或 `APPS=all` 时包含全部内部应用，默认构建行为与改造前一致 | 测试 + 命令 |
 | AC-3 | `make build APPS=<id,…>` 只携带所选应用：前端产物不含未选应用视图；未选应用的 API 路由返回 404、不启动其后台任务、不创建其目录（`files` 未选时不创建 `<data_root>/files`） | 命令（`tests/build_selection_test.sh`） |
 | AC-4 | 核心能力不受裁剪影响：初始化、登录/登出、`/api/v1/auth/me`、本人改密、静态资源、审计记录与审计清理始终可用 | 测试 + 命令 |
-| AC-5 | 跨应用页面按启用情况降级：`files` 未启用时系统设置不显示「文件空间」「用户授权」页签且不请求相关接口；`metrics` 未启用时不显示「监控设置」页签；`apps` 未启用时桌面不请求 `/api/v1/apps` | 测试 |
+| AC-5 | 跨应用页面按启用情况降级：`files` 未启用时系统设置不显示「文件空间」「用户授权」页签且不请求相关接口；`resource-manager` 未启用时不显示「监控设置」页签（首版为 `metrics`，TASK-008 后改为 `resource-manager`，见 REQ-008）；`apps` 未启用时桌面不请求 `/api/v1/apps` | 测试 |
 | AC-6 | 非法选择在构建期与启动期都被拒绝：空项、未知 ID、重复 ID 报错并列出全部合法 ID；`make build APPS=bogus` 失败；注入非法选择的二进制 `serve` 退出码为 1 | 测试 + 命令 |
 | AC-7 | 前后端选择一致有保证：前端产物携带构建选择标记；嵌入前端与编译期选择不一致的二进制拒绝启动 | 测试 + 命令 |
 | AC-8 | 文档同步：`docs/deploy.md` 与 `README.md` 有「按内部应用裁剪构建」说明；设计、用例、索引同步；`doc_lint` 0 error | 命令 |
@@ -53,3 +53,4 @@ ffos 的内置应用（文件管理、设备管理、状态监控、应用中心
 | --- | --- | --- |
 | 2026-12-23 | 新建需求卡：内部应用清单与可配置裁剪编译（full 档位） | 用户希望资源紧缺的设备只安装部分内部应用，并确认方案 A（构建参数裁剪前后端）、登记 TASK-006 |
 | 2026-12-23 | 实现与验证完成（清单、构建参数、前后端裁剪、启动期校验与一致性自检）；状态更新为已完成 | TASK-006 实施与测试记录 |
+| 2026-12-24 | AC-1、AC-5 中的 `metrics`（状态监控）改为 `resource-manager`（资源管理器）；应用总数仍为 5 | TASK-008（REQ-008）移除 `metrics` 并整合到 `resource-manager` |

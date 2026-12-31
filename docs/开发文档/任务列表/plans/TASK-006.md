@@ -19,7 +19,7 @@
 ## 用户已确认决策
 
 - 采用方案 A：构建参数 `APPS` 裁剪前后端，默认全量；不传参数时行为与改造前一致。
-- 现有 5 个内置应用（`files`/`devices`/`metrics`/`apps`/`settings`）全部可裁剪，不设「核心应用」；后续 TASK-005 的应用按同一机制登记。
+- 现有 5 个内置应用（首版 `files`/`devices`/`metrics`/`apps`/`settings`；TASK-008 后 `metrics` 已替换为 `resource-manager`）全部可裁剪，不设「核心应用」；后续 TASK-005 的应用按同一机制登记。
 - TASK-006 先于 TASK-005 实施。
 - 设计文档于 2026-12-23 获用户确认（原话「确认设计，开始实施」）；实施方式为在本会话直接实现。
 
@@ -29,7 +29,7 @@
 2. **M2 清单与选择解析**：`internal/internalapps`（`apps.json`、`ParseSelection`、`BuildSelection`）与共享用例表。
 3. **M3 后端路由裁剪**：`httpapi` 按应用分组注册路由、按需构造服务，路由归属完备性测试。
 4. **M4 前端裁剪**：Vite 插件、虚拟模块 `virtual:ffos-internal-apps`、注册表接入、选择标记文件。
-5. **M5 页面降级**：系统设置按 `files`/`metrics` 是否启用隐藏页签；桌面在 `apps` 未启用时不请求应用列表。
+5. **M5 页面降级**：系统设置按 `files`/`resource-manager` 是否启用隐藏页签（首版为 `metrics`，TASK-008 后改为 `resource-manager`）；桌面在 `apps` 未启用时不请求应用列表。
 6. **M6 启动装配**：`serve` 校验选择、自检前后端一致、按选择启动后台组件。
 7. **M7 构建参数与端到端验证**：Makefile `APPS`/`OUTPUT`，`tests/build_selection_test.sh`。
 8. **M8 文档回填与全量验证**：部署说明、`README.md`、测试记录与证据、进度记忆。

@@ -26,4 +26,10 @@
 
 ## 最容易违反的硬约束
 
-项目尚无业务代码，暂无项目特有硬约束；技术栈、构建、格式化与版本约定目前均未确定，待项目落地后在此补充。
+- 技术栈：Go 1.22+（`CGO_ENABLED=0`，纯 Go SQLite 驱动）+ Vue 3 / TypeScript / Vite / Pinia / Vue Router / uPlot 前端；前端产物 `web/dist` **是入库文件**，只能通过 `make web-build`（或 `make build`）重建。
+- 格式化与静态检查：Go 提交前跑 `gofmt -l internal cmd`（应无输出）与 `make vet`；前端类型检查由 `make web-build` / `npm --prefix web run build` 的 `vue-tsc --noEmit` 完成；规范见 `docs/开发文档/规范/代码规范.md`。
+- 运行身份与路径：`ffos` 以 root 运行（挂载/网络/systemd 管理需要）；文件管理固定根只有 `<data_root>/files`，不提供任意宿主机路径根配置；`config.toml` / `app_public_key` 之外不新增启动配置来源。
+- 应用授权：平台私钥绝不入库、不进日志、不发开发者；`app-key.json` 只放公钥签名的公开文件；仓库禁止提交真实平台私钥或固定生产 key。
+- 构建期裁剪：`APPS`/`.config` 的前后端选择必须一致（`make build` 注入并做启动自检）；提交前用 `make web-build APPS=all` 恢复全量 `web/dist`，不要用 `go build` 绕过 Makefile 产出二进制。
+- 文档与注释：代码改动同步更新注释、`docs/开发文档/` 相关设计与记录（规则见 `AGENTS.md`）；`docs/开发文档/` 的索引（`index.md`）与目录索引需随新增/删除/重命名同步。
+- 版本：仓库暂无版本号文件；二进制版本由 `-ldflags="-X main.version=$(VERSION)"` 注入（默认 `dev`），升版前必须先征求用户确认，一次提交内版本只升一次。
