@@ -182,7 +182,7 @@ make build APPS=files,settings OUTPUT=build/ffos-files-settings
 - 新增或修改内置应用之后，执行 `make olddefconfig` 把 `.config` 补全，或者直接重新打开菜单。
 - 裁剪构建会改写入库的 `web/dist`，提交代码前用 `make web-build APPS=all` 恢复为全量产物。
 - 想验证这一功能是否正常，运行 `make test-kconfig`（全部通过时输出 `FFOS_KCONFIG_OK`）和 `make test-build-selection`（输出 `FFOS_BUILD_SELECTION_OK`）。
-- 新增一个内置应用时，在仓库根的 `Kconfig` 里加一段、在 `internal/internalapps/apps.json` 里加一条。存在 `.config` 时构建（`make build`）会检查两处是否一致，不一致就失败；用 `make test-kconfig` 或 `make config-show` 也可以检查。
+- 新增一个内置应用时，在仓库根的 `Kconfig` 里加一段、在 `internal/internalapps/apps.json` 里加一条。存在 `.config` 时构建（`make build`）会检查两处是否一致，不一致就失败；没有 `.config` 时用 `make test-kconfig` 或 `make config-show` 也可以检查（`config-show` 任何时候都会校验两处一致）。
 
 各应用被裁掉后的具体影响见 [部署说明](docs/deploy.md) 的「按内部应用裁剪构建」一节。
 

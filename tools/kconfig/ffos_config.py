@@ -269,7 +269,9 @@ def main(argv=None, stdout=None, stderr=None, kconfig_file=None, manifest_file=N
     错误：不抛出；配置错误打印到标准错误并返回 1。
     注意：标准输出只放给 Makefile 读取的结果，提示信息一律走标准错误。
           .config 存在时，apps 与 show 都会先检查 Kconfig 与清单一致：答复「构建会检查两处一致」的承诺，
-          清单与 Kconfig 不一致时构建直接失败，而不是静默少编一个应用。没有 .config 时不检查、不调用脚本。
+          清单与 Kconfig 不一致时构建直接失败，而不是静默少编一个应用；没有 .config 时 apps 不检查、
+          不调用脚本（构建按默认全量走，不读清单）。show 无论有没有 .config 都先检查 Kconfig 与清单一致，
+          因此可单用 `make config-show` 做两处一致性的自检；check 同样始终检查。
     """
     args = sys.argv[1:] if argv is None else list(argv)
     out = sys.stdout if stdout is None else stdout
@@ -302,10 +304,10 @@ def main(argv=None, stdout=None, stderr=None, kconfig_file=None, manifest_file=N
             out.write("已用 Kconfig 的默认值补全 %s\n" % cfg)
             return 0
         if args == ["show"]:
+            # show 无条件检查 Kconfig 与清单一致：README/deploy 把它作为无 .config 时的一致性自检入口。
+            check_manifest(kconfig_path, manifest_path)
             cfg = config_path()
             has_config = os.path.exists(cfg)
-            if has_config:
-                check_manifest(kconfig_path, manifest_path)
             kconf = load_kconfig(kconfig_path, cfg if has_config else None)
             for sym in _app_symbols(kconf):
                 out.write("%s  %s  %s\n" % (symbol_to_id(sym.name), "已启用" if sym.str_value == "y" else "未启用", _symbol_title(sym)))

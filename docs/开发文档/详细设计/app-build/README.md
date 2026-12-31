@@ -167,10 +167,10 @@ python3 tools/kconfig/ffos_config.py source
   返回："config"（.config 存在）或 "default"
 
 python3 tools/kconfig/ffos_config.py show
-  用途：打印每个应用是否启用及选择来源
+  用途：打印每个应用是否启用及选择来源；无论有没有 .config 都先校验 Kconfig 与清单一致
   参数：无
   返回：人读的列表
-  错误码：同 apps
+  错误码：同 check（Kconfig 与清单不一致时退出码 1，信息指明是哪一项）；.config 存在且损坏时同为 1
 
 python3 tools/kconfig/ffos_config.py olddefconfig
   用途：用 Kconfig 的默认值补全 .config 中缺失的条目

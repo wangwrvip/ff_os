@@ -69,7 +69,7 @@ make build-linux-arm64 APPS=files,settings
 
 规则与注意事项：
 
-- `APPS` 的写法：逗号分隔的应用 ID，`files, settings` 这样的空格会被忽略；`all` 与不写等效。出现空项、未知 ID 或重复 ID 时构建直接失败；未知或重复的 ID 会在错误信息里列出全部合法 ID。`APPS` 与 `OUTPUT` 只认命令行传入，不读取 shell 环境变量。合法 ID 以仓库根的 `Kconfig` 与 `internal/internalapps/apps.json` 为准，两处必须一致：存在 `.config` 时 `make build` 会检查并在一处漏改时失败；没有 `.config` 时用 `make test-kconfig` 或 `make config-show` 检查。
+- `APPS` 的写法：逗号分隔的应用 ID，`files, settings` 这样的空格会被忽略；`all` 与不写等效。出现空项、未知 ID 或重复 ID 时构建直接失败；未知或重复的 ID 会在错误信息里列出全部合法 ID。`APPS` 与 `OUTPUT` 只认命令行传入，不读取 shell 环境变量。合法 ID 以仓库根的 `Kconfig` 与 `internal/internalapps/apps.json` 为准，两处必须一致：存在 `.config` 时 `make build` 会检查并在一处漏改时失败；没有 `.config` 时用 `make test-kconfig` 或 `make config-show` 检查（`config-show` 总是先校验两处一致）。
 - `.config`（菜单保存的选择）：每个内置应用一行。在菜单里把应用全部取消是不允许的，构建会报错并提示至少选一个。`.config` 损坏，或里面引用了已经不存在的应用时，构建同样报错，不会被静默忽略。升级后旧的 `.config` 缺少新增应用的条目时，新应用按默认值编入；`make olddefconfig` 可以把 `.config` 补全。删除 `.config` 即恢复默认全部。
 - `make menuconfig` 需要 python3 带 curses 模块和 ncurses 运行库（Ubuntu 上默认自带）；`make build` 读取 `.config` 只需要 python3。
 - 被裁掉的应用没有桌面入口，后端接口返回 404，也不启动它的后台任务。初始化、登录、本人改密与审计日志不受影响。

@@ -329,7 +329,7 @@ class FillDefaultsTest(unittest.TestCase):
 
 
 class SelectionConsistencyTest(unittest.TestCase):
-    """apps 与 show 在 .config 存在时也检查 Kconfig 与清单一致（构建路径上的检查）。"""
+    """apps 与 show 在 .config 存在时检查 Kconfig 与清单一致；show 没有 .config 时也检查。"""
 
     SYMBOLS = [("alpha", "甲应用"), ("beta", "乙应用"), ("gamma", "丙应用")]
 
@@ -337,6 +337,7 @@ class SelectionConsistencyTest(unittest.TestCase):
         """在临时目录的小 Kconfig/清单/.config 上分别运行 apps 与 show。
 
         symbols：Kconfig 里的符号；manifest：apps.json 的内容（故意可以与 Kconfig 不同）。
+        config_body：为 None 时不创建 .config（对应没有 .config 的环境）。
         返回 [(子命令, 退出码, 标准输出, 标准错误)]。
         """
         tmp = tempfile.mkdtemp()
@@ -378,6 +379,29 @@ class SelectionConsistencyTest(unittest.TestCase):
         kconfig, _, missing = make_tree(tmp, self.SYMBOLS, None)
         code, out, err = run_cli("apps", config_path=missing, kconfig_file=kconfig)
         self.assertEqual((code, out), (0, "\n"), err)
+
+    def test_show_without_config_fails_when_manifest_differs(self):
+        """没有 .config 时 show 仍检查 Kconfig 与清单一致，不一致时非 0 退出并给出与 check 相同的原因。"""
+        extra = self.SYMBOLS + [("delta", "丁应用")]
+        results = self.run_with(self.SYMBOLS, extra, None)
+        for sub, code, out, err in results:
+            if sub == "apps":
+                continue  # apps 在没有 .config 时不检查清单，这里只断言 show
+            self.assertNotEqual(code, 0, "show 应因清单与 Kconfig 不一致而失败")
+            self.assertIn("delta", err)
+            self.assertIn("ffos_config:", err)
+
+    def test_show_without_config_passes_when_consistent(self):
+        """没有 .config 且 Kconfig 与清单一致：show 正常列出全部应用。"""
+        results = self.run_with(self.SYMBOLS, self.SYMBOLS, None)
+        for sub, code, out, err in results:
+            if sub == "apps":
+                continue
+            self.assertEqual(code, 0, "show 应成功：%s" % err)
+            for app_id, title in self.SYMBOLS:
+                self.assertIn(app_id, out)
+                self.assertIn(title, out)
+            self.assertIn("默认全部", out)
 
 
 class RepositoryCheckTest(unittest.TestCase):
