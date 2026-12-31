@@ -1,3 +1,1156 @@
 {
-  "rules": []
+  "rules": [
+    {
+      "doc": "docs/开发文档/概要设计.md",
+      "symbols": [
+        {
+          "name": "internal/config/config.go",
+          "type": "file",
+          "file": "internal/config/config.go"
+        },
+        {
+          "name": "internal/store/migrations/001_init.sql",
+          "type": "file",
+          "file": "internal/store/migrations/001_init.sql"
+        },
+        {
+          "name": "internal/files/service.go",
+          "type": "file",
+          "file": "internal/files/service.go"
+        },
+        {
+          "name": "internal/metrics/detail.go",
+          "type": "file",
+          "file": "internal/metrics/detail.go"
+        },
+        {
+          "name": "internal/metrics/history.go",
+          "type": "file",
+          "file": "internal/metrics/history.go"
+        },
+        {
+          "name": "internal/apps/appkey.go",
+          "type": "file",
+          "file": "internal/apps/appkey.go"
+        },
+        {
+          "name": "internal/gateway/gateway.go",
+          "type": "file",
+          "file": "internal/gateway/gateway.go"
+        },
+        {
+          "name": "internal/dockerdaemon/daemon.go",
+          "type": "file",
+          "file": "internal/dockerdaemon/daemon.go"
+        },
+        {
+          "name": "internal/internalapps/apps.json",
+          "type": "file",
+          "file": "internal/internalapps/apps.json"
+        },
+        {
+          "name": "internal/appdev/init.go",
+          "type": "file",
+          "file": "internal/appdev/init.go"
+        },
+        {
+          "name": "web/build/internal-apps.ts",
+          "type": "file",
+          "file": "web/build/internal-apps.ts"
+        },
+        {
+          "name": "web/src/wm/AppSurface.vue",
+          "type": "file",
+          "file": "web/src/wm/AppSurface.vue"
+        },
+        {
+          "name": "web/src/wm/protocol.ts",
+          "type": "file",
+          "file": "web/src/wm/protocol.ts"
+        },
+        {
+          "name": "app-template",
+          "type": "file",
+          "file": "app-template/Makefile"
+        },
+        {
+          "name": "examples/apps/static-hello",
+          "type": "file",
+          "file": "examples/apps/static-hello/manifest.json"
+        },
+        {
+          "name": "docs/app-dev/manifest.schema.json",
+          "type": "file",
+          "file": "docs/app-dev/manifest.schema.json"
+        },
+        {
+          "name": "ValidateManifest",
+          "type": "function",
+          "file": "internal/apps/manifest.go"
+        },
+        {
+          "name": "BuildSelection",
+          "type": "function",
+          "file": "internal/internalapps/internalapps.go"
+        },
+        {
+          "name": "build",
+          "type": "regex",
+          "file": "Makefile",
+          "pattern": "(?m)^build:"
+        },
+        {
+          "name": "ffos:context",
+          "type": "regex",
+          "file": "web/src/wm/AppSurface.vue",
+          "pattern": "type:\\s*'ffos:context'"
+        }
+      ]
+    },
+    {
+      "doc": "docs/开发文档/详细设计/app-auth/README.md",
+      "symbols": [
+        {
+          "name": "internal/apps/appkey.go",
+          "type": "file",
+          "file": "internal/apps/appkey.go"
+        },
+        {
+          "name": "internal/config/config.go",
+          "type": "file",
+          "file": "internal/config/config.go"
+        },
+        {
+          "name": "internal/httpapi/apps_handlers.go",
+          "type": "file",
+          "file": "internal/httpapi/apps_handlers.go"
+        },
+        {
+          "name": "cmd/ffos-app/main.go",
+          "type": "file",
+          "file": "cmd/ffos-app/main.go"
+        },
+        {
+          "name": "AppKey",
+          "type": "regex",
+          "file": "internal/apps/appkey.go",
+          "pattern": "\\btype\\s+AppKey\\s+struct\\b"
+        },
+        {
+          "name": "AppKeyMaxBytes",
+          "type": "variable",
+          "file": "internal/apps/appkey.go"
+        },
+        {
+          "name": "ErrAppKeyInvalid",
+          "type": "variable",
+          "file": "internal/apps/appkey.go"
+        },
+        {
+          "name": "ErrAppKeyUnconfigured",
+          "type": "variable",
+          "file": "internal/apps/appkey.go"
+        },
+        {
+          "name": "DecodeAppPublicKey",
+          "type": "function",
+          "file": "internal/apps/appkey.go"
+        },
+        {
+          "name": "AppKeySigningMessage",
+          "type": "function",
+          "file": "internal/apps/appkey.go"
+        },
+        {
+          "name": "CheckAppKeyPermissions",
+          "type": "function",
+          "file": "internal/apps/appkey.go"
+        },
+        {
+          "name": "ParseAppKey",
+          "type": "function",
+          "file": "internal/apps/appkey.go"
+        },
+        {
+          "name": "VerifyAppKey",
+          "type": "function",
+          "file": "internal/apps/appkey.go"
+        },
+        {
+          "name": "VerifyAppKeyDir",
+          "type": "function",
+          "file": "internal/apps/appkey.go"
+        },
+        {
+          "name": "GenerateAppKeyPair",
+          "type": "function",
+          "file": "internal/apps/appkey.go"
+        },
+        {
+          "name": "EncodeAppPrivateKeyPEM",
+          "type": "function",
+          "file": "internal/apps/appkey.go"
+        },
+        {
+          "name": "ParseAppPrivateKeyPEM",
+          "type": "function",
+          "file": "internal/apps/appkey.go"
+        },
+        {
+          "name": "SignAppKey",
+          "type": "function",
+          "file": "internal/apps/appkey.go"
+        },
+        {
+          "name": "SignAppKeyByIDName",
+          "type": "function",
+          "file": "internal/apps/appkey.go"
+        },
+        {
+          "name": "app_public_key",
+          "type": "regex",
+          "file": "internal/config/config.go",
+          "pattern": "toml:\"app_public_key\""
+        },
+        {
+          "name": "APP_KEY_INVALID",
+          "type": "regex",
+          "file": "internal/httpapi/apps_handlers.go",
+          "pattern": "\"APP_KEY_INVALID\""
+        },
+        {
+          "name": "APP_KEY_UNCONFIGURED",
+          "type": "regex",
+          "file": "internal/httpapi/apps_handlers.go",
+          "pattern": "\"APP_KEY_UNCONFIGURED\""
+        },
+        {
+          "name": "sign",
+          "type": "regex",
+          "file": "cmd/ffos-app/main.go",
+          "pattern": "case \"sign\":"
+        },
+        {
+          "name": "keygen",
+          "type": "regex",
+          "file": "cmd/ffos-app/main.go",
+          "pattern": "case \"keygen\":"
+        },
+        {
+          "name": "validate",
+          "type": "regex",
+          "file": "cmd/ffos-app/main.go",
+          "pattern": "case \"validate\":"
+        },
+        {
+          "name": "pack",
+          "type": "regex",
+          "file": "cmd/ffos-app/main.go",
+          "pattern": "case \"pack\":"
+        }
+      ]
+    },
+    {
+      "doc": "docs/开发文档/详细设计/app-sdk/README.md",
+      "symbols": [
+        {
+          "name": "internal/appdev/init.go",
+          "type": "file",
+          "file": "internal/appdev/init.go"
+        },
+        {
+          "name": "internal/appdev/validate.go",
+          "type": "file",
+          "file": "internal/appdev/validate.go"
+        },
+        {
+          "name": "internal/appdev/pack.go",
+          "type": "file",
+          "file": "internal/appdev/pack.go"
+        },
+        {
+          "name": "internal/appdev/dev.go",
+          "type": "file",
+          "file": "internal/appdev/dev.go"
+        },
+        {
+          "name": "internal/apps/manifest.go",
+          "type": "file",
+          "file": "internal/apps/manifest.go"
+        },
+        {
+          "name": "app-template/Makefile",
+          "type": "file",
+          "file": "app-template/Makefile"
+        },
+        {
+          "name": "app-template/scripts/pack-app.sh",
+          "type": "file",
+          "file": "app-template/scripts/pack-app.sh"
+        },
+        {
+          "name": "cmd/ffos-app/main.go",
+          "type": "file",
+          "file": "cmd/ffos-app/main.go"
+        },
+        {
+          "name": "InitOptions",
+          "type": "regex",
+          "file": "internal/appdev/init.go",
+          "pattern": "\\btype\\s+InitOptions\\s+struct\\b"
+        },
+        {
+          "name": "ValidateResult",
+          "type": "regex",
+          "file": "internal/appdev/validate.go",
+          "pattern": "\\btype\\s+ValidateResult\\s+struct\\b"
+        },
+        {
+          "name": "DevOptions",
+          "type": "regex",
+          "file": "internal/appdev/dev.go",
+          "pattern": "\\btype\\s+DevOptions\\s+struct\\b"
+        },
+        {
+          "name": "Dev",
+          "type": "regex",
+          "file": "internal/appdev/dev.go",
+          "pattern": "\\btype\\s+Dev\\s+struct\\b"
+        },
+        {
+          "name": "InitProject",
+          "type": "function",
+          "file": "internal/appdev/init.go"
+        },
+        {
+          "name": "ValidateDir",
+          "type": "function",
+          "file": "internal/appdev/validate.go"
+        },
+        {
+          "name": "Pack",
+          "type": "function",
+          "file": "internal/appdev/pack.go"
+        },
+        {
+          "name": "runtimePackEntries",
+          "type": "function",
+          "file": "internal/appdev/pack.go"
+        },
+        {
+          "name": "NewDev",
+          "type": "function",
+          "file": "internal/appdev/dev.go"
+        },
+        {
+          "name": "RunDev",
+          "type": "function",
+          "file": "internal/appdev/dev.go"
+        },
+        {
+          "name": "ParseManifest",
+          "type": "function",
+          "file": "internal/apps/manifest.go"
+        },
+        {
+          "name": "init",
+          "type": "regex",
+          "file": "cmd/ffos-app/main.go",
+          "pattern": "case \"init\":"
+        },
+        {
+          "name": "dev",
+          "type": "regex",
+          "file": "cmd/ffos-app/main.go",
+          "pattern": "case \"dev\":"
+        },
+        {
+          "name": "FFOS_APP_SOCKET",
+          "type": "regex",
+          "file": "internal/appdev/dev.go",
+          "pattern": "\"FFOS_APP_SOCKET=\""
+        },
+        {
+          "name": "FFOS_APP_PORT",
+          "type": "regex",
+          "file": "internal/appdev/dev.go",
+          "pattern": "\"FFOS_APP_PORT=\""
+        },
+        {
+          "name": "FFOS_APP_DATA_DIR",
+          "type": "regex",
+          "file": "internal/appdev/dev.go",
+          "pattern": "\"FFOS_APP_DATA_DIR=\""
+        },
+        {
+          "name": "FFOS_APP_CONFIG_DIR",
+          "type": "regex",
+          "file": "internal/appdev/dev.go",
+          "pattern": "\"FFOS_APP_CONFIG_DIR=\""
+        }
+      ]
+    },
+    {
+      "doc": "docs/开发文档/详细设计/app-build/README.md",
+      "symbols": [
+        {
+          "name": "internal/internalapps/internalapps.go",
+          "type": "file",
+          "file": "internal/internalapps/internalapps.go"
+        },
+        {
+          "name": "internal/internalapps/selection_file.go",
+          "type": "file",
+          "file": "internal/internalapps/selection_file.go"
+        },
+        {
+          "name": "internal/internalapps/apps.json",
+          "type": "file",
+          "file": "internal/internalapps/apps.json"
+        },
+        {
+          "name": "internal/httpapi/server.go",
+          "type": "file",
+          "file": "internal/httpapi/server.go"
+        },
+        {
+          "name": "cmd/ffos/main.go",
+          "type": "file",
+          "file": "cmd/ffos/main.go"
+        },
+        {
+          "name": "web/build/internal-apps.ts",
+          "type": "file",
+          "file": "web/build/internal-apps.ts"
+        },
+        {
+          "name": "web/src/apps/registry.ts",
+          "type": "file",
+          "file": "web/src/apps/registry.ts"
+        },
+        {
+          "name": "Kconfig",
+          "type": "file",
+          "file": "Kconfig"
+        },
+        {
+          "name": "tools/kconfig/ffos_config.py",
+          "type": "file",
+          "file": "tools/kconfig/ffos_config.py"
+        },
+        {
+          "name": "Makefile",
+          "type": "file",
+          "file": "Makefile"
+        },
+        {
+          "name": "Apps",
+          "type": "function",
+          "file": "internal/internalapps/internalapps.go"
+        },
+        {
+          "name": "ValidID",
+          "type": "function",
+          "file": "internal/internalapps/internalapps.go"
+        },
+        {
+          "name": "All",
+          "type": "function",
+          "file": "internal/internalapps/internalapps.go"
+        },
+        {
+          "name": "ParseSelection",
+          "type": "function",
+          "file": "internal/internalapps/internalapps.go"
+        },
+        {
+          "name": "BuildSelection",
+          "type": "function",
+          "file": "internal/internalapps/internalapps.go"
+        },
+        {
+          "name": "Enabled",
+          "type": "function",
+          "file": "internal/internalapps/internalapps.go"
+        },
+        {
+          "name": "IDs",
+          "type": "function",
+          "file": "internal/internalapps/internalapps.go"
+        },
+        {
+          "name": "ParseSelectionFile",
+          "type": "function",
+          "file": "internal/internalapps/selection_file.go"
+        },
+        {
+          "name": "WithInternalApps",
+          "type": "function",
+          "file": "internal/httpapi/server.go"
+        },
+        {
+          "name": "startComponents",
+          "type": "function",
+          "file": "cmd/ffos/main.go"
+        },
+        {
+          "name": "checkSelectionConsistency",
+          "type": "function",
+          "file": "cmd/ffos/main.go"
+        },
+        {
+          "name": "loadManifest",
+          "type": "function",
+          "file": "web/build/internal-apps.ts"
+        },
+        {
+          "name": "parseSelection",
+          "type": "function",
+          "file": "web/build/internal-apps.ts"
+        },
+        {
+          "name": "renderVirtualModule",
+          "type": "function",
+          "file": "web/build/internal-apps.ts"
+        },
+        {
+          "name": "ffosInternalAppsPlugin",
+          "type": "function",
+          "file": "web/build/internal-apps.ts"
+        },
+        {
+          "name": "isInternalAppEnabled",
+          "type": "function",
+          "file": "web/src/apps/registry.ts"
+        },
+        {
+          "name": "FFOS_APPS",
+          "type": "regex",
+          "file": "Makefile",
+          "pattern": "FFOS_APPS="
+        },
+        {
+          "name": "KCONFIG_CONFIG",
+          "type": "regex",
+          "file": "Makefile",
+          "pattern": "KCONFIG_CONFIG="
+        },
+        {
+          "name": "compileSelection",
+          "type": "variable",
+          "file": "internal/internalapps/internalapps.go"
+        },
+        {
+          "name": "ffos-internal-apps.json",
+          "type": "regex",
+          "file": "web/build/internal-apps.ts",
+          "pattern": "ffos-internal-apps\\.json"
+        },
+        {
+          "name": "menuconfig",
+          "type": "regex",
+          "file": "Makefile",
+          "pattern": "(?m)^menuconfig:"
+        },
+        {
+          "name": "olddefconfig",
+          "type": "regex",
+          "file": "Makefile",
+          "pattern": "(?m)^olddefconfig:"
+        },
+        {
+          "name": "config-show",
+          "type": "regex",
+          "file": "Makefile",
+          "pattern": "(?m)^config-show:"
+        },
+        {
+          "name": "test-kconfig",
+          "type": "regex",
+          "file": "Makefile",
+          "pattern": "(?m)^test-kconfig:"
+        }
+      ]
+    },
+    {
+      "doc": "docs/开发文档/详细设计/ffos/README.md",
+      "symbols": [
+        {
+          "name": "internal/dockerdaemon/daemon.go",
+          "type": "file",
+          "file": "internal/dockerdaemon/daemon.go"
+        },
+        {
+          "name": "internal/httpapi/docker_handlers.go",
+          "type": "file",
+          "file": "internal/httpapi/docker_handlers.go"
+        },
+        {
+          "name": "internal/files/service.go",
+          "type": "file",
+          "file": "internal/files/service.go"
+        },
+        {
+          "name": "internal/metrics/detail.go",
+          "type": "file",
+          "file": "internal/metrics/detail.go"
+        },
+        {
+          "name": "internal/apps/manifest.go",
+          "type": "file",
+          "file": "internal/apps/manifest.go"
+        },
+        {
+          "name": "internal/apps/manager.go",
+          "type": "file",
+          "file": "internal/apps/manager.go"
+        },
+        {
+          "name": "scripts/pack-app.sh",
+          "type": "file",
+          "file": "scripts/pack-app.sh"
+        },
+        {
+          "name": "docs/app-dev/guide.md",
+          "type": "file",
+          "file": "docs/app-dev/guide.md"
+        },
+        {
+          "name": "docs/app-dev/manifest.schema.json",
+          "type": "file",
+          "file": "docs/app-dev/manifest.schema.json"
+        },
+        {
+          "name": "examples/apps/static-hello",
+          "type": "file",
+          "file": "examples/apps/static-hello/manifest.json"
+        },
+        {
+          "name": "examples/apps/service-demo",
+          "type": "file",
+          "file": "examples/apps/service-demo/manifest.json"
+        },
+        {
+          "name": "ValidateManifest",
+          "type": "function",
+          "file": "internal/apps/manifest.go"
+        },
+        {
+          "name": "EnsureRoot",
+          "type": "function",
+          "file": "internal/files/service.go"
+        },
+        {
+          "name": "Patch",
+          "type": "function",
+          "file": "internal/dockerdaemon/daemon.go"
+        },
+        {
+          "name": "ErrRestartFailed",
+          "type": "variable",
+          "file": "internal/dockerdaemon/daemon.go"
+        },
+        {
+          "name": "requireAdmin",
+          "type": "function",
+          "file": "internal/httpapi/server.go"
+        },
+        {
+          "name": "requireCSRF",
+          "type": "function",
+          "file": "internal/httpapi/server.go"
+        },
+        {
+          "name": "TUNSETIFF",
+          "type": "regex",
+          "file": "internal/apps/manager.go",
+          "pattern": "TUNSETIFF"
+        },
+        {
+          "name": "APP_DOCKER_UNAVAILABLE",
+          "type": "regex",
+          "file": "internal/httpapi/apps_handlers.go",
+          "pattern": "\"APP_DOCKER_UNAVAILABLE\""
+        },
+        {
+          "name": "APP_ROOT_UNAVAILABLE",
+          "type": "regex",
+          "file": "internal/httpapi/apps_handlers.go",
+          "pattern": "\"APP_ROOT_UNAVAILABLE\""
+        },
+        {
+          "name": "DOCKER_RESTART_FAILED",
+          "type": "regex",
+          "file": "internal/httpapi/docker_handlers.go",
+          "pattern": "\"DOCKER_RESTART_FAILED\""
+        },
+        {
+          "name": "DOCKER_SETTINGS_INVALID",
+          "type": "regex",
+          "file": "internal/httpapi/docker_handlers.go",
+          "pattern": "\"DOCKER_SETTINGS_INVALID\""
+        },
+        {
+          "name": "DOCKER_SETTINGS_READ_FAILED",
+          "type": "regex",
+          "file": "internal/httpapi/docker_handlers.go",
+          "pattern": "\"DOCKER_SETTINGS_READ_FAILED\""
+        },
+        {
+          "name": "DOCKER_SETTINGS_APPLY_FAILED",
+          "type": "regex",
+          "file": "internal/httpapi/docker_handlers.go",
+          "pattern": "\"DOCKER_SETTINGS_APPLY_FAILED\""
+        },
+        {
+          "name": "docker.settings.update",
+          "type": "regex",
+          "file": "internal/httpapi/docker_handlers.go",
+          "pattern": "\"docker\\.settings\\.update\""
+        },
+        {
+          "name": "registry-mirrors",
+          "type": "regex",
+          "file": "internal/dockerdaemon/daemon.go",
+          "pattern": "\"registry-mirrors\""
+        },
+        {
+          "name": "live-restore",
+          "type": "regex",
+          "file": "internal/dockerdaemon/daemon.go",
+          "pattern": "\"live-restore\""
+        },
+        {
+          "name": "app_public_key",
+          "type": "regex",
+          "file": "internal/config/config.go",
+          "pattern": "toml:\"app_public_key\""
+        }
+      ]
+    },
+    {
+      "doc": "docs/开发文档/详细设计/resource-manager/README.md",
+      "symbols": [
+        {
+          "name": "internal/metrics/detail.go",
+          "type": "file",
+          "file": "internal/metrics/detail.go"
+        },
+        {
+          "name": "internal/metrics/history.go",
+          "type": "file",
+          "file": "internal/metrics/history.go"
+        },
+        {
+          "name": "internal/httpapi/resmon_handlers.go",
+          "type": "file",
+          "file": "internal/httpapi/resmon_handlers.go"
+        },
+        {
+          "name": "internal/httpapi/settings_handlers.go",
+          "type": "file",
+          "file": "internal/httpapi/settings_handlers.go"
+        },
+        {
+          "name": "web/src/api/resmon.ts",
+          "type": "file",
+          "file": "web/src/api/resmon.ts"
+        },
+        {
+          "name": "web/src/views/resmon/useResmonPolling.ts",
+          "type": "file",
+          "file": "web/src/views/resmon/useResmonPolling.ts"
+        },
+        {
+          "name": "web/src/views/resmon/ResmonCpu.vue",
+          "type": "file",
+          "file": "web/src/views/resmon/ResmonCpu.vue"
+        },
+        {
+          "name": "web/src/utils/format.ts",
+          "type": "file",
+          "file": "web/src/utils/format.ts"
+        },
+        {
+          "name": "DetailSampler",
+          "type": "regex",
+          "file": "internal/metrics/detail.go",
+          "pattern": "\\btype\\s+DetailSampler\\s+struct\\b"
+        },
+        {
+          "name": "Detail",
+          "type": "regex",
+          "file": "internal/metrics/detail.go",
+          "pattern": "\\btype\\s+Detail\\s+struct\\b"
+        },
+        {
+          "name": "Process",
+          "type": "regex",
+          "file": "internal/metrics/detail.go",
+          "pattern": "\\btype\\s+Process\\s+struct\\b"
+        },
+        {
+          "name": "ProcessList",
+          "type": "regex",
+          "file": "internal/metrics/detail.go",
+          "pattern": "\\btype\\s+ProcessList\\s+struct\\b"
+        },
+        {
+          "name": "CPUTimes",
+          "type": "regex",
+          "file": "internal/metrics/detail.go",
+          "pattern": "\\btype\\s+CPUTimes\\s+struct\\b"
+        },
+        {
+          "name": "CPUInfo",
+          "type": "regex",
+          "file": "internal/metrics/detail.go",
+          "pattern": "\\btype\\s+CPUInfo\\s+struct\\b"
+        },
+        {
+          "name": "Memory",
+          "type": "regex",
+          "file": "internal/metrics/detail.go",
+          "pattern": "\\btype\\s+Memory\\s+struct\\b"
+        },
+        {
+          "name": "NewDetailSampler",
+          "type": "function",
+          "file": "internal/metrics/detail.go"
+        },
+        {
+          "name": "Sample",
+          "type": "function",
+          "file": "internal/metrics/detail.go"
+        },
+        {
+          "name": "Processes",
+          "type": "function",
+          "file": "internal/metrics/detail.go"
+        },
+        {
+          "name": "formatBytes",
+          "type": "function",
+          "file": "web/src/utils/format.ts"
+        },
+        {
+          "name": "useResmonPolling",
+          "type": "regex",
+          "file": "web/src/views/resmon/useResmonPolling.ts",
+          "pattern": "export\\s+function\\s+useResmonPolling\\b"
+        },
+        {
+          "name": "getResmonSummary",
+          "type": "function",
+          "file": "web/src/api/resmon.ts"
+        },
+        {
+          "name": "getResmonProcesses",
+          "type": "function",
+          "file": "web/src/api/resmon.ts"
+        },
+        {
+          "name": "getResmonHistory",
+          "type": "function",
+          "file": "web/src/api/resmon.ts"
+        },
+        {
+          "name": "resmon.sample_interval_seconds",
+          "type": "regex",
+          "file": "internal/httpapi/settings_handlers.go",
+          "pattern": "\"resmon\\.sample_interval_seconds\""
+        },
+        {
+          "name": "resmon.retention_days",
+          "type": "regex",
+          "file": "internal/httpapi/settings_handlers.go",
+          "pattern": "\"resmon\\.retention_days\""
+        },
+        {
+          "name": "/api/v1/resmon/summary",
+          "type": "regex",
+          "file": "internal/httpapi/server.go",
+          "pattern": "/api/v1/resmon/summary"
+        },
+        {
+          "name": "/api/v1/resmon/processes",
+          "type": "regex",
+          "file": "internal/httpapi/server.go",
+          "pattern": "/api/v1/resmon/processes"
+        },
+        {
+          "name": "/api/v1/resmon/history",
+          "type": "regex",
+          "file": "internal/httpapi/server.go",
+          "pattern": "/api/v1/resmon/history"
+        },
+        {
+          "name": "metrics_history",
+          "type": "regex",
+          "file": "internal/metrics/history.go",
+          "pattern": "metrics_history"
+        }
+      ]
+    },
+    {
+      "doc": "docs/开发文档/详细设计/ssh-app/README.md",
+      "symbols": [
+        {
+          "name": "apps/ssh-terminal/manifest.json",
+          "type": "file",
+          "file": "apps/ssh-terminal/manifest.json"
+        },
+        {
+          "name": "apps/ssh-terminal/ui/index.html",
+          "type": "file",
+          "file": "apps/ssh-terminal/ui/index.html"
+        },
+        {
+          "name": "apps/ssh-terminal/ui/app.js",
+          "type": "file",
+          "file": "apps/ssh-terminal/ui/app.js"
+        },
+        {
+          "name": "apps/ssh-terminal/ui/app_test.mjs",
+          "type": "file",
+          "file": "apps/ssh-terminal/ui/app_test.mjs"
+        },
+        {
+          "name": "apps/ssh-terminal/server/main.go",
+          "type": "file",
+          "file": "apps/ssh-terminal/server/main.go"
+        },
+        {
+          "name": "apps/ssh-terminal/server/app.go",
+          "type": "file",
+          "file": "apps/ssh-terminal/server/app.go"
+        },
+        {
+          "name": "apps/ssh-terminal/server/protocol.go",
+          "type": "file",
+          "file": "apps/ssh-terminal/server/protocol.go"
+        },
+        {
+          "name": "apps/ssh-terminal/server/hostkey.go",
+          "type": "file",
+          "file": "apps/ssh-terminal/server/hostkey.go"
+        },
+        {
+          "name": "apps/ssh-terminal/server/session.go",
+          "type": "file",
+          "file": "apps/ssh-terminal/server/session.go"
+        },
+        {
+          "name": "apps/ssh-terminal/server/app_test.go",
+          "type": "file",
+          "file": "apps/ssh-terminal/server/app_test.go"
+        },
+        {
+          "name": "apps/ssh-terminal/server/sshserver_test.go",
+          "type": "file",
+          "file": "apps/ssh-terminal/server/sshserver_test.go"
+        },
+        {
+          "name": "Config",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/app.go",
+          "pattern": "\\btype\\s+Config\\s+struct\\b"
+        },
+        {
+          "name": "App",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/app.go",
+          "pattern": "\\btype\\s+App\\s+struct\\b"
+        },
+        {
+          "name": "HostKeyRecord",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/hostkey.go",
+          "pattern": "\\btype\\s+HostKeyRecord\\s+struct\\b"
+        },
+        {
+          "name": "HostKeyStore",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/hostkey.go",
+          "pattern": "\\btype\\s+HostKeyStore\\s+struct\\b"
+        },
+        {
+          "name": "ConnectMessage",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/protocol.go",
+          "pattern": "\\btype\\s+ConnectMessage\\s+struct\\b"
+        },
+        {
+          "name": "ServerMessage",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/protocol.go",
+          "pattern": "\\btype\\s+ServerMessage\\s+struct\\b"
+        },
+        {
+          "name": "connState",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/session.go",
+          "pattern": "\\btype\\s+connState\\s+struct\\b"
+        },
+        {
+          "name": "activeSession",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/session.go",
+          "pattern": "\\btype\\s+activeSession\\s+struct\\b"
+        },
+        {
+          "name": "sessionOutput",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/session.go",
+          "pattern": "\\btype\\s+sessionOutput\\s+struct\\b"
+        },
+        {
+          "name": "NewApp",
+          "type": "function",
+          "file": "apps/ssh-terminal/server/app.go"
+        },
+        {
+          "name": "NewHostKeyStore",
+          "type": "function",
+          "file": "apps/ssh-terminal/server/hostkey.go"
+        },
+        {
+          "name": "Lookup",
+          "type": "function",
+          "file": "apps/ssh-terminal/server/hostkey.go"
+        },
+        {
+          "name": "Add",
+          "type": "function",
+          "file": "apps/ssh-terminal/server/hostkey.go"
+        },
+        {
+          "name": "normalizeTarget",
+          "type": "function",
+          "file": "apps/ssh-terminal/server/protocol.go"
+        },
+        {
+          "name": "normalizeHost",
+          "type": "function",
+          "file": "apps/ssh-terminal/server/protocol.go"
+        },
+        {
+          "name": "normalizeSize",
+          "type": "function",
+          "file": "apps/ssh-terminal/server/protocol.go"
+        },
+        {
+          "name": "buildAuthMethod",
+          "type": "function",
+          "file": "apps/ssh-terminal/server/protocol.go"
+        },
+        {
+          "name": "finishSession",
+          "type": "function",
+          "file": "apps/ssh-terminal/server/session.go"
+        },
+        {
+          "name": "errHostKeyChanged",
+          "type": "variable",
+          "file": "apps/ssh-terminal/server/hostkey.go"
+        },
+        {
+          "name": "SSH_INVALID_REQUEST",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/protocol.go",
+          "pattern": "\"SSH_INVALID_REQUEST\""
+        },
+        {
+          "name": "SSH_INVALID_TARGET",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/protocol.go",
+          "pattern": "\"SSH_INVALID_TARGET\""
+        },
+        {
+          "name": "SSH_INVALID_AUTH",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/protocol.go",
+          "pattern": "\"SSH_INVALID_AUTH\""
+        },
+        {
+          "name": "SSH_HOST_KEY_CHANGED",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/protocol.go",
+          "pattern": "\"SSH_HOST_KEY_CHANGED\""
+        },
+        {
+          "name": "SSH_HOST_KEY_REJECTED",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/protocol.go",
+          "pattern": "\"SSH_HOST_KEY_REJECTED\""
+        },
+        {
+          "name": "SSH_DIAL_FAILED",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/protocol.go",
+          "pattern": "\"SSH_DIAL_FAILED\""
+        },
+        {
+          "name": "SSH_AUTH_FAILED",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/protocol.go",
+          "pattern": "\"SSH_AUTH_FAILED\""
+        },
+        {
+          "name": "SSH_SESSION_LIMIT",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/protocol.go",
+          "pattern": "\"SSH_SESSION_LIMIT\""
+        },
+        {
+          "name": "SSH_SESSION_TIMEOUT",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/protocol.go",
+          "pattern": "\"SSH_SESSION_TIMEOUT\""
+        },
+        {
+          "name": "SSH_INTERNAL",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/protocol.go",
+          "pattern": "\"SSH_INTERNAL\""
+        },
+        {
+          "name": "FFOS_APP_SOCKET",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/main.go",
+          "pattern": "FFOS_APP_SOCKET"
+        },
+        {
+          "name": "FFOS_APP_PORT",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/main.go",
+          "pattern": "FFOS_APP_PORT"
+        },
+        {
+          "name": "FFOS_APP_DATA_DIR",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/main.go",
+          "pattern": "FFOS_APP_DATA_DIR"
+        },
+        {
+          "name": "FFOS_APP_UI_DIR",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/main.go",
+          "pattern": "FFOS_APP_UI_DIR"
+        },
+        {
+          "name": "FFOS_SSH_MAX_SESSIONS",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/main.go",
+          "pattern": "FFOS_SSH_MAX_SESSIONS"
+        },
+        {
+          "name": "FFOS_SSH_IDLE_TIMEOUT",
+          "type": "regex",
+          "file": "apps/ssh-terminal/server/main.go",
+          "pattern": "FFOS_SSH_IDLE_TIMEOUT"
+        }
+      ]
+    }
+  ]
 }
